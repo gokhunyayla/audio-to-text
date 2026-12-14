@@ -116,6 +116,26 @@ Tarayıcıda `http://127.0.0.1:5050` otomatik açılır. Ardından:
 API anahtarı `.env` dosyasında yoksa arayüz sizden ister ve yalnızca bu bilgisayardaki `.env` dosyasına kaydeder.
 Tüm dosyalar proje içindeki `workspace/` klasöründe tutulur (`girdi/`, `parcalar/` ve `<dosya-adı>-transkript.txt`).
 
+## 🍎 Mac Uygulaması
+
+Arayüzü Dock'tan ya da Launchpad'den tıklayarak açmak için uygulamayı bir kez kurun:
+
+```bash
+./macos/build_app.sh
+```
+
+Bu komut `/Applications/Audio to Text.app` uygulamasını oluşturur. Uygulamayı açtığınızda:
+
+- Arka planda `app.py` başlar ve arayüz varsayılan tarayıcınızda açılır.
+- Dock simgesi açık kaldıkça uygulama çalışır; Dock simgesine tekrar tıklamak arayüzü yeniden açar.
+- Uygulamadan çıkınca (**⌘Q** ya da Dock'ta sağ tık → Çık) arka plandaki sunucu da kapanır.
+
+Notlar:
+- Uygulama bu klasördeki kodu çalıştırır; projeyi taşırsanız betiği yeniden çalıştırın.
+- Kurulum sırasında kullanılan Python sabitlenir. Farklı bir Python için: `PYTHON=/yol/python3 ./macos/build_app.sh`
+- Başka bir klasöre kurmak için: `DEST=~/Applications ./macos/build_app.sh`
+- Açılmazsa günlük dosyasına bakın: `~/Library/Logs/AudioToText.log`
+
 ## 📖 Kullanım Kılavuzu (komut satırı)
 
 ### Adım 1: Ses Dosyasını Hazırlama
