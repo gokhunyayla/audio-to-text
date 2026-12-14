@@ -52,7 +52,7 @@ Proje iki ana bileşenden oluşur:
 
 ## 📋 Sistem Gereksinimleri
 
-- Python 3.6 veya üzeri
+- Python 3.8 veya üzeri
 - FFmpeg (ses işleme için)
 - OpenAI API anahtarı
 - Yeterli disk alanı (ses dosyası boyutunun ~2 katı)
@@ -97,7 +97,26 @@ cp .env-example .env
 OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-## 📖 Kullanım Kılavuzu
+## 🖥️ Arayüz ile Kullanım (önerilen)
+
+Komut satırıyla uğraşmadan her şeyi tarayıcıdan yönetebilirsiniz:
+
+```bash
+python app.py
+```
+
+Tarayıcıda `http://127.0.0.1:5050` otomatik açılır. Ardından:
+
+1. **Ses dosyası seç…** butonuyla dosyanızı seçin (ya da sürükleyip bırakın). Süre ve tahmini maliyet gösterilir.
+2. **Ses dilini** seçin (Türkçe, English, Deutsch… ya da *Otomatik algıla*) ve isterseniz parça süresini değiştirin.
+3. **Başlat**'a basın. İlerleme çubuğu bölme ve metne çevirme aşamalarını gösterir; **Durdur** ile yarıda kesebilirsiniz.
+4. **Çıktılar** bölümünde transkripti sayfada **görüntüleyip kopyalayabilir**, dosyaları **indirebilir**, parçaları **dinleyebilir** ya da **Finder'da** açabilirsiniz.
+5. **Temizle ve baştan başla** seçili dosyayı, parçaları ve transkripti silip arayüzü sıfırlar.
+
+API anahtarı `.env` dosyasında yoksa arayüz sizden ister ve yalnızca bu bilgisayardaki `.env` dosyasına kaydeder.
+Tüm dosyalar proje içindeki `workspace/` klasöründe tutulur (`girdi/`, `parcalar/` ve `<dosya-adı>-transkript.txt`).
+
+## 📖 Kullanım Kılavuzu (komut satırı)
 
 ### Adım 1: Ses Dosyasını Hazırlama
 

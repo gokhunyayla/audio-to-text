@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio to Text</title>
+<style>
+  :root {
+    --bg: #f5f5f2; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #2f5bea; --accent-soft: #e8eefd; --danger: #c43d2f; --ok: #2b8a4b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --card: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #33332f;
+            --accent: #6d8ff5; --accent-soft: #232b45; --danger: #ef6b5d; --ok: #5cc27e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+  .step { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft);
+          color: var(--accent); font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text);
+           padding: 8px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.danger { color: var(--danger); }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .fileinfo { margin-top: 12px; display: none; }
+  .fileinfo b { color: var(--text); }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  select, input[type=number], input[type=password] { font: inherit; padding: 7px 10px; border-radius: 8px;
+           border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 14px 0 8px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .status { min-height: 22px; }
+  .status.error { color: var(--danger); } .status.done { color: var(--ok); }
+  .files { list-style: none; margin: 0; padding: 0; }
+  .files li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .files li:first-child { border-top: 0; }
+  .files .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files .size { color: var(--muted); font-size: 13px; }
+  .empty { color: var(--muted); }
+  pre { white-space: pre-wrap; word-wrap: break-word; background: var(--bg); border: 1px solid var(--line);
+        border-radius: 8px; padding: 14px; max-height: 420px; overflow: auto; margin: 12px 0 0; font: 14px/1.6 inherit; }
+  .banner { background: #fff4d6; color: #5c4400; border-color: #f0dc9c; }
+  @media (prefers-color-scheme: dark) { .banner { background: #3a3014; color: #f2dc9a; border-color: #5a4a1c; } }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+  audio { height: 30px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Audio to Text</h1>
+  <p class="sub">Uzun ses kayıtlarını parçalara bölüp OpenAI Whisper ile metne çevirir.</p>
+
+  <div class="card banner" id="keyCard" style="display:none">
+    <h2>OpenAI API anahtarı gerekli</h2>
+    <div class="row">
+      <div style="flex:1"><input type="password" id="keyInput" placeholder="sk-..." style="width:100%"></div>
+      <button class="primary" id="keySave">Kaydet</button>
+    </div>
+    <p style="margin:8px 0 0;font-size:13px">Anahtar yalnızca bu bilgisayardaki <code>.env</code> dosyasına kaydedilir.</p>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">1</span>Ses dosyası</h2>
+    <div class="drop" id="drop">
+      <button id="pick">Ses dosyası seç…</button>
+      <div style="margin-top:8px;font-size:13px">ya da dosyayı buraya sürükleyin · m4a, mp3, wav, mp4, ogg, flac…</div>
+      <input type="file" id="fileInput" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.flac,.webm,.aac" hidden>
+    </div>
+    <div class="fileinfo" id="fileInfo"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">2</span>Ayarlar</h2>
+    <div class="row">
+      <div>
+        <label for="language">Ses dili</label>
+        <select id="language">
+          {% for code, name in languages %}<option value="{{ code }}" {% if code == 'tr' %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="segment">Parça süresi (dakika)</label>
+        <input type="number" id="segment" value="8" min="1" max="20" style="width:90px">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">3</span>Çalıştır</h2>
+    <div class="actions">
+      <div style="display:flex;gap:8px">
+        <button class="primary" id="start">Başlat</button>
+        <button id="stop">Durdur</button>
+      </div>
+      <button class="danger" id="clear">Temizle ve baştan başla</button>
+    </div>
+    <div class="bar"><div id="barFill"></div></div>
+    <div class="status" id="status">Bir ses dosyası seçerek başlayın.</div>
+  </div>
+
+  <div class="card">
+    <div class="actions" style="margin-bottom:10px">
+      <h2 style="margin:0"><span class="step">4</span>Çıktılar</h2>
+      <button class="small" id="reveal">Klasörü Finder'da aç</button>
+    </div>
+    <ul class="files" id="files"><li class="empty">Henüz çıktı yok.</li></ul>
+    <div id="preview" style="display:none">
+      <div class="actions" style="margin-top:14px">
+        <b id="previewName"></b>
+        <div style="display:flex;gap:8px">
+          <button class="small" id="copy">Kopyala</button>
+          <button class="small" id="closePreview">Kapat</button>
+        </div>
+      </div>
+      <pre id="previewText"></pre>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let current = {};
+let previewPath = null;
+let lastFilesSignature = null;
+
+const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
+const fmtDur = s => {
+  s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return h ? `${h} sa ${m} dk` : m ? `${m} dk ${sec} sn` : `${sec} sn`;
+};
+
+async function api(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "İstek başarısız");
+  return data;
+}
+
+function setStatus(text, cls = "") { $("status").textContent = text; $("status").className = "status " + cls; }
+
+function upload(file) {
+  if (!file) return;
+  const form = new FormData(); form.append("audio", file);
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", "/api/upload");
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable) {
+      const pct = Math.round(e.loaded / e.total * 100);
+      $("barFill").style.width = pct + "%"; setStatus(`Dosya yükleniyor… %${pct}`);
+    }
+  };
+  xhr.onload = () => {
+    $("barFill").style.width = "0";
+    if (xhr.status !== 200) {
+      let msg = "Yükleme başarısız"; try { msg = JSON.parse(xhr.responseText).error || msg; } catch {}
+      setStatus(msg, "error");
+    }
+    refresh();
+  };
+  xhr.onerror = () => setStatus("Yükleme başarısız", "error");
+  xhr.send(form);
+}
+
+function render(s) {
+  current = s;
+  const running = s.status === "running";
+
+  $("keyCard").style.display = s.has_api_key && !s.key_invalid ? "none" : "block";
+
+  if (s.input_name) {
+    const cost = s.duration ? ` · tahmini maliyet ≈ $${(s.duration / 60 * 0.006).toFixed(2)}` : "";
+    $("fileInfo").innerHTML = `Seçili dosya: <b></b> · ${s.duration ? fmtDur(s.duration) : ""}${cost}`;
+    $("fileInfo").querySelector("b").textContent = s.input_name;
+    $("fileInfo").style.display = "block";
+  } else {
+    $("fileInfo").style.display = "none";
+  }
+
+  $("start").disabled = running || !s.input_name || !s.has_api_key;
+  $("start").textContent = ["done", "stopped", "error"].includes(s.status) ? "Tekrar başlat" : "Başlat";
+  $("stop").disabled = !running;
+  $("clear").disabled = running;
+  $("pick").disabled = running;
+  $("language").disabled = running;
+  $("segment").disabled = running;
+
+  if (s.total) {
+    // Bölme toplam ilerlemenin %15'i, metne çevirme %85'i sayılır
+    const base = s.phase === "transcribe" ? 0.15 : 0;
+    const pct = s.status === "done" ? 100 : (base + (s.current / s.total) * (s.phase === "split" ? 0.15 : 0.85)) * 100;
+    $("barFill").style.width = pct + "%";
+  } else if (s.status !== "running") {
+    $("barFill").style.width = s.status === "done" ? "100%" : "0";
+  }
+  if (s.message) setStatus(s.message, s.status === "error" ? "error" : s.status === "done" ? "done" : "");
+  else if (!s.input_name) setStatus("Bir ses dosyası seçerek başlayın.");
+
+  // Listeyi yalnızca dosyalar değişince yeniden çiz (açık oynatıcılar kaybolmasın)
+  const signature = JSON.stringify(s.files);
+  if (signature !== lastFilesSignature) { lastFilesSignature = signature; renderFiles(s.files); }
+
+  // Çeviri sürerken açık önizlemeyi güncel tut
+  if (previewPath && running) loadPreview();
+  if (previewPath && !s.files.some(f => f.path === previewPath)) closePreview();
+}
+
+function renderFiles(files) {
+  const list = $("files");
+  list.innerHTML = "";
+  if (!files.length) { list.innerHTML = '<li class="empty">Henüz çıktı yok.</li>'; }
+  for (const f of files) {
+    const li = document.createElement("li");
+    const url = "/files/" + f.path.split("/").map(encodeURIComponent).join("/");
+    const icon = f.kind === "transcript" ? "📝" : "🎧";
+    li.innerHTML = `<span>${icon}</span><span class="name"></span><span class="size">${fmtSize(f.size)}</span>`;
+    li.querySelector(".name").textContent = f.name;
+    if (f.kind === "transcript") {
+      const view = document.createElement("button"); view.className = "small"; view.textContent = "Görüntüle";
+      view.onclick = () => showPreview(f.path, f.name, url);
+      li.appendChild(view);
+    } else {
+      const play = document.createElement("button"); play.className = "small"; play.textContent = "Dinle";
+      play.onclick = () => {
+        const a = document.createElement("audio"); a.src = url; a.controls = true; a.autoplay = true;
+        play.replaceWith(a);
+      };
+      li.appendChild(play);
+    }
+    const dl = document.createElement("a"); dl.href = url + "?download=1";
+    dl.innerHTML = '<button class="small">İndir</button>'; li.appendChild(dl);
+    const rv = document.createElement("button"); rv.className = "small"; rv.textContent = "Finder";
+    rv.title = "Finder'da göster"; rv.onclick = () => api("/api/reveal", { path: f.path });
+    li.appendChild(rv);
+    list.appendChild(li);
+  }
+}
+
+async function loadPreview() {
+  const url = "/files/" + previewPath.split("/").map(encodeURIComponent).join("/");
+  const text = await fetch(url, { cache: "no-store" }).then(r => r.ok ? r.text() : "");
+  $("previewText").textContent = text.trim() || "(henüz metin yok)";
+}
+function showPreview(path, name) {
+  previewPath = path; $("previewName").textContent = name; $("preview").style.display = "block"; loadPreview();
+}
+function closePreview() { previewPath = null; $("preview").style.display = "none"; }
+
+async function refresh() {
+  try { render(await fetch("/api/state", { cache: "no-store" }).then(r => r.json())); }
+  catch { setStatus("Sunucuya ulaşılamıyor. app.py çalışıyor mu?", "error"); }
+}
+
+$("pick").onclick = () => $("fileInput").click();
+$("fileInput").onchange = e => { upload(e.target.files[0]); e.target.value = ""; };
+const drop = $("drop");
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over");
+                     if (current.status !== "running") upload(e.dataTransfer.files[0]); };
+
+$("start").onclick = async () => {
+  closePreview();
+  try { await api("/api/start", { language: $("language").value, segment_minutes: $("segment").value }); }
+  catch (e) { setStatus(e.message, "error"); }
+  refresh();
+};
+$("stop").onclick = async () => { await api("/api/stop").catch(() => {}); refresh(); };
+$("clear").onclick = async () => {
+  if (!confirm("Seçili ses dosyası, parçalar ve transkript silinecek. Emin misiniz?")) return;
+  closePreview();
+  try { await api("/api/clear"); } catch (e) { setStatus(e.message, "error"); }
+  refresh();
+};
+$("reveal").onclick = () => api("/api/reveal", { path: "" });
+$("copy").onclick = async () => {
+  await navigator.clipboard.writeText($("previewText").textContent);
+  $("copy").textContent = "Kopyalandı ✓"; setTimeout(() => $("copy").textContent = "Kopyala", 1500);
+};
+$("closePreview").onclick = closePreview;
+$("keySave").onclick = async () => {
+  try { await api("/api/apikey", { key: $("keyInput").value }); $("keyInput").value = ""; }
+  catch (e) { alert(e.message); }
+  refresh();
+};
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>
