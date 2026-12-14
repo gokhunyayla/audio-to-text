@@ -82,7 +82,7 @@ def main():
     api = Api()
     window = webview.create_window(
         APP_NAME, f"http://127.0.0.1:{port}/?desktop=1", js_api=api,
-        width=860, height=900, min_size=(620, 600),
+        width=540, height=720, min_size=(440, 520),
     )
     api.window = window
 

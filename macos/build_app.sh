@@ -16,9 +16,17 @@ LOG_FILE="$HOME/Library/Logs/AudioToText.log"
 VERSION="$(git -C "$REPO_DIR" describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)"
 VERSION="${VERSION:-1.0}"
 
-# Python: pyenv shim'i yerine gerçek yolu kullan (uygulama pyenv ortamını yüklemez)
-PYTHON="${PYTHON:-$(command -v pyenv >/dev/null && pyenv which python3 2>/dev/null || command -v python3)}"
-if ! "$PYTHON" -c "import flask, openai, dotenv, webview" 2>/dev/null; then
+# Python: projeye özel .venv ortamı (yoksa oluşturulur ve paketler kurulur)
+if [ -z "${PYTHON:-}" ]; then
+  if [ ! -x "$REPO_DIR/.venv/bin/python" ]; then
+    BASE_PY="$(command -v pyenv >/dev/null && pyenv which python3 2>/dev/null || command -v python3)"
+    echo "Python ortamı hazırlanıyor (.venv)…"
+    "$BASE_PY" -m venv "$REPO_DIR/.venv"
+    "$REPO_DIR/.venv/bin/pip" install -q -r "$REPO_DIR/requirements.txt"
+  fi
+  PYTHON="$REPO_DIR/.venv/bin/python"
+fi
+if ! "$PYTHON" -c "import flask, openai, anthropic, dotenv, webview" 2>/dev/null; then
   echo "Hata: $PYTHON içinde gerekli paketler yok. Önce: $PYTHON -m pip install -r requirements.txt" >&2
   exit 1
 fi

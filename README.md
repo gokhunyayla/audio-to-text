@@ -52,9 +52,9 @@ Proje iki ana bileşenden oluşur:
 
 ## 📋 Sistem Gereksinimleri
 
-- Python 3.8 veya üzeri
+- Python 3.10 veya üzeri
 - FFmpeg (ses işleme için)
-- OpenAI API anahtarı
+- OpenAI ve/veya Claude API anahtarı (yalnızca yerel motor kullanılacaksa gerekmez)
 - Yeterli disk alanı (ses dosyası boyutunun ~2 katı)
 
 ## 💻 Kurulum
@@ -99,35 +99,47 @@ OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxx
 
 ## 🍎 Masaüstü Uygulaması (önerilen)
 
-Audio to Text, kendi penceresinde açılan bir Mac uygulaması olarak kurulabilir (tarayıcı kullanmaz).
+Audio to Text, kendi penceresinde açılan bir Mac uygulamasıdır (tarayıcı kullanmaz).
 
 ### Kurulum
 
 ```bash
-pip install -r requirements.txt
 ./macos/build_app.sh
 ```
 
-Bu komut `/Applications/Audio to Text.app` uygulamasını oluşturur. Launchpad, Spotlight ya da Dock'tan açabilirsiniz.
-Kurmadan denemek için: `python desktop.py`
+İlk çalıştırmada proje içinde ayrı bir Python ortamı (`.venv`) kurulur, ardından `/Applications/Audio to Text.app` oluşturulur.
+Launchpad, Spotlight ya da Dock'tan açabilirsiniz. Kurmadan denemek için: `.venv/bin/python desktop.py`
+
+### Çeviri motorları ve Claude
+
+| Seçenek | Ne yapar | Gereken |
+|---|---|---|
+| **OpenAI** motoru | Sesi OpenAI Whisper ile bulutta yazıya döker (dakikası ≈ $0.006) | OpenAI API anahtarı |
+| **Bu Mac'te** motoru | Sesi bilgisayarınızda Whisper ile yazıya döker; ücretsiz, internet gerekmez (ilk seferde ~1,6 GB model iner) | Apple Silicon Mac |
+| **Claude ile düzelt** | Transkriptin noktalama, yazım ve dolgu sözcüklerini düzeltir | Claude API anahtarı |
+| **Claude ile özet çıkar** | Özet, ana noktalar ve yapılacaklar listesi çıkarır | Claude API anahtarı |
+
+> Claude API ses dosyası kabul etmez; bu yüzden sesi yazıya dökmek için OpenAI ya da yerel motor kullanılır, Claude ise çıkan metni işler.
+> Yalnızca Claude anahtarınız varsa "Bu Mac'te" motoru + Claude seçenekleriyle uygulama tamamen çalışır.
 
 ### Kullanım
 
-1. **Ses dosyası seç…** butonu macOS dosya seçme penceresini açar (dosyayı pencereye sürükleyip de bırakabilirsiniz). Süre ve tahmini maliyet gösterilir.
-2. **Ses dilini** seçin (Türkçe, English, Deutsch… ya da *Otomatik algıla*) ve isterseniz parça süresini değiştirin.
-3. **Başlat**'a basın. İlerleme çubuğu bölme ve metne çevirme aşamalarını gösterir; **Durdur** ile yarıda kesebilirsiniz.
-4. **Çıktılar** bölümünde transkripti pencerede **görüntüleyip kopyalayabilir**, **Kaydet…** ile istediğiniz yere kaydedebilir, parçaları **dinleyebilir** ya da **Finder'da** açabilirsiniz.
-5. **Temizle ve baştan başla** seçili dosyayı, parçaları ve transkripti silip sıfırlar.
+1. **Seç…** ile ses dosyasını seçin (ya da pencereye sürükleyin).
+2. Ses dilini, çeviri motorunu ve Claude seçeneklerini belirleyin (seçimleriniz hatırlanır).
+3. **Başlat**'a basın. Daha önceki sonuçlar varsa **korunsun mu, silinsin mi** diye sorulur.
+4. **Sonuçlar** bölümünde her çalıştırma ayrı görünür: Özet / Düzenlenmiş metin / Transkript'e tıklayıp okuyabilir, kopyalayabilir, **Kaydet…** ile istediğiniz yere kaydedebilirsiniz. Tek bir sonucu çöp kutusu simgesiyle silebilirsiniz.
 
-Pencereyi kapatınca ya da **⌘Q** ile uygulama tamamen kapanır.
+### API anahtarları
+
+- Sağ üstteki **⚙︎ Ayarlar**'dan eklenir. Bir kez girilir, tekrar sorulmaz.
+- Aynı yerden **Değiştir** ya da **Kaldır** ile güncellenebilir. Anahtar geçersizse uygulama bunu Ayarlar'da işaretler.
+- Anahtarlar yalnızca bu Mac'teki `.env` dosyasında saklanır (yalnızca sizin okuyabileceğiniz izinle).
 
 ### Notlar
-- API anahtarı `.env` dosyasında yoksa uygulama sizden ister ve yalnızca bu bilgisayardaki `.env` dosyasına kaydeder.
-- Tüm dosyalar proje içindeki `workspace/` klasöründe tutulur (`girdi/`, `parcalar/` ve `<dosya-adı>-transkript.txt`).
-- Uygulama bu klasördeki kodu çalıştırır; projeyi taşırsanız ya da Python'u değiştirirseniz `./macos/build_app.sh`'yi yeniden çalıştırın.
-- Farklı bir Python için: `PYTHON=/yol/python3 ./macos/build_app.sh` · başka bir klasöre: `DEST=~/Applications ./macos/build_app.sh`
+- Tüm dosyalar `workspace/` klasöründedir; her çalıştırma `workspace/sonuclar/<tarih>_<dosya-adı>/` altına kaydedilir.
+- Uygulama bu klasördeki kodu çalıştırır; projeyi taşırsanız `./macos/build_app.sh`'yi yeniden çalıştırın.
 - Açılmazsa: `~/Library/Logs/AudioToText.log`
-- Mac dışında ya da tarayıcıda kullanmak isterseniz: `python app.py` (arayüz `http://127.0.0.1:5050` adresinde açılır).
+- Tarayıcıda kullanmak isterseniz: `.venv/bin/python app.py` (`http://127.0.0.1:5050`).
 
 ## 📖 Kullanım Kılavuzu (komut satırı)
 

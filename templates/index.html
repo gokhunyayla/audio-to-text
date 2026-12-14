@@ -6,317 +6,495 @@
 <title>Audio to Text</title>
 <style>
   :root {
-    --bg: #f5f5f2; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
-    --accent: #2f5bea; --accent-soft: #e8eefd; --danger: #c43d2f; --ok: #2b8a4b;
+    --bg: #f4f4f6; --panel: #ffffff; --text: #1c1c1e; --muted: #8a8a8e; --line: rgba(0,0,0,.08);
+    --field: #f1f1f4; --accent: #4f5ff0; --accent-text: #fff; --danger: #e5484d; --ok: #30a46c;
+    --shadow: 0 1px 2px rgba(0,0,0,.05); --overlay: rgba(0,0,0,.25);
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #151514; --card: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #33332f;
-            --accent: #6d8ff5; --accent-soft: #232b45; --danger: #ef6b5d; --ok: #5cc27e; }
+    :root { --bg: #17171a; --panel: #212125; --text: #ededf0; --muted: #8d8d94; --line: rgba(255,255,255,.08);
+            --field: #2c2c31; --accent: #6b78ff; --danger: #ff6369; --ok: #4cc38a; --shadow: none; --overlay: rgba(0,0,0,.5); }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 24px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
-  .step { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft);
-          color: var(--accent); font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
-  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text);
-           padding: 8px 14px; cursor: pointer; }
-  button:hover:not(:disabled) { border-color: var(--muted); }
-  button:disabled { opacity: .45; cursor: not-allowed; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  button.danger { color: var(--danger); }
-  button.small { padding: 4px 10px; font-size: 13px; }
-  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); }
-  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
-  .fileinfo { margin-top: 12px; display: none; }
-  .fileinfo b { color: var(--text); }
-  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; }
-  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-  select, input[type=number], input[type=password] { font: inherit; padding: 7px 10px; border-radius: 8px;
-           border: 1px solid var(--line); background: var(--card); color: var(--text); }
-  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 14px 0 8px; }
-  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
-  .status { min-height: 22px; }
-  .status.error { color: var(--danger); } .status.done { color: var(--ok); }
-  .files { list-style: none; margin: 0; padding: 0; }
-  .files li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
-  .files li:first-child { border-top: 0; }
-  .files .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .files .size { color: var(--muted); font-size: 13px; }
-  .empty { color: var(--muted); }
-  pre { white-space: pre-wrap; word-wrap: break-word; background: var(--bg); border: 1px solid var(--line);
-        border-radius: 8px; padding: 14px; max-height: 420px; overflow: auto; margin: 12px 0 0; font: 14px/1.6 inherit; }
-  .banner { background: #fff4d6; color: #5c4400; border-color: #f0dc9c; }
-  @media (prefers-color-scheme: dark) { .banner { background: #3a3014; color: #f2dc9a; border-color: #5a4a1c; } }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
-  audio { height: 30px; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+               font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+               -webkit-font-smoothing: antialiased; }
+  main { max-width: 520px; margin: 0 auto; padding: 14px 14px 28px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; min-height: 26px; }
+  .topbar h1 { font-size: 15px; font-weight: 600; margin: 0; }
+  .section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+                   color: var(--muted); margin: 16px 4px 6px; display: flex; justify-content: space-between; align-items: center; }
+  .panel { background: var(--panel); border-radius: 10px; box-shadow: var(--shadow); border: 1px solid var(--line); overflow: hidden; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; min-height: 40px; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row .label { display: flex; flex-direction: column; padding: 6px 0; }
+  .row .hint { font-size: 11px; color: var(--muted); }
+
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  button:disabled { opacity: .4; cursor: default; }
+  .btn { height: 28px; padding: 0 12px; border-radius: 7px; background: var(--field); font-weight: 500; }
+  .btn:hover:not(:disabled) { filter: brightness(.96); }
+  .btn.primary { background: var(--accent); color: var(--accent-text); }
+  .btn.danger { color: var(--danger); }
+  .btn.block { width: 100%; height: 34px; font-size: 14px; }
+  .icon-btn { width: 26px; height: 26px; border-radius: 6px; display: inline-grid; place-items: center; color: var(--muted); }
+  .icon-btn:hover:not(:disabled) { background: var(--field); color: var(--text); }
+  .icon-btn svg { width: 15px; height: 15px; }
+
+  select { appearance: none; -webkit-appearance: none; font: inherit; color: var(--text); background-color: var(--field);
+           border: 0; border-radius: 7px; height: 28px; padding: 0 26px 0 10px; cursor: pointer;
+           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238a8a8e' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+           background-repeat: no-repeat; background-position: right 9px center; }
+  input[type=password], input[type=number] { font: inherit; color: var(--text); background: var(--field);
+           border: 1px solid transparent; border-radius: 7px; height: 28px; padding: 0 9px; outline: none; }
+  input:focus, select:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+  input[type=number] { width: 64px; text-align: right; }
+
+  .segmented { display: inline-flex; background: var(--field); border-radius: 7px; padding: 2px; flex: none; }
+  .segmented button { height: 24px; padding: 0 11px; border-radius: 5px; color: var(--muted); font-weight: 500; }
+  .segmented button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+  .switch { position: relative; width: 34px; height: 20px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .switch span { position: absolute; inset: 0; border-radius: 10px; background: var(--field); transition: .15s; cursor: pointer;
+                 border: 1px solid var(--line); }
+  .switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+                        background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: .15s; }
+  .switch input:checked + span { background: var(--accent); border-color: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(14px); }
+  .switch input:disabled + span { opacity: .4; cursor: default; }
+
+  .drop { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+  .drop.over { outline: 2px dashed var(--accent); outline-offset: -4px; }
+  .file-icon { width: 30px; height: 30px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 14%, transparent);
+               color: var(--accent); display: grid; place-items: center; flex: none; }
+  .file-icon svg { width: 16px; height: 16px; }
+  .file-meta { flex: 1; min-width: 0; }
+  .file-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-sub { font-size: 11px; color: var(--muted); }
+
+  .run-area { margin-top: 14px; }
+  .progress { height: 4px; border-radius: 2px; background: var(--field); overflow: hidden; margin: 2px 0 8px; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .status-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px;
+                 font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .status-line.error { color: var(--danger); } .status-line.done { color: var(--ok); }
+
+  .run { padding: 10px 12px; }
+  .run + .run { border-top: 1px solid var(--line); }
+  .run-head { display: flex; align-items: center; gap: 6px; }
+  .run-title { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run-date { font-size: 11px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .chip { height: 24px; padding: 0 10px; border-radius: 12px; background: var(--field); font-size: 12px; display: inline-flex; align-items: center; }
+  .chip:hover { filter: brightness(.95); }
+  .chip.muted { color: var(--muted); }
+  .badge { font-size: 10px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+           padding: 1px 6px; border-radius: 8px; }
+  .segments { margin-top: 6px; display: none; }
+  .segments.open { display: block; }
+  .segment { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 3px 0; }
+  .segment audio { height: 26px; flex: 1; }
+  .empty { padding: 14px 12px; color: var(--muted); text-align: center; }
+
+  .overlay { position: fixed; inset: 0; background: var(--overlay); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  .overlay.open { display: flex; }
+  .dialog { background: var(--panel); border-radius: 12px; width: 100%; max-width: 440px; max-height: 100%; display: flex; flex-direction: column;
+            box-shadow: 0 12px 40px rgba(0,0,0,.25); border: 1px solid var(--line); }
+  .dialog.wide { max-width: 620px; height: 100%; }
+  .dialog header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 4px; font-weight: 600; font-size: 14px; }
+  .dialog .body { padding: 6px 14px 14px; overflow: auto; }
+  .dialog footer { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px 14px; }
+  .dialog p { margin: 4px 0 0; color: var(--muted); }
+  .key-row { padding: 10px 0; }
+  .key-row + .key-row { border-top: 1px solid var(--line); }
+  .key-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .key-status { font-size: 12px; color: var(--muted); font-family: ui-monospace, "SF Mono", monospace; }
+  .key-status.bad { color: var(--danger); font-family: inherit; }
+  .key-edit { display: none; gap: 6px; margin-top: 8px; }
+  .key-edit.open { display: flex; }
+  .key-edit input { flex: 1; }
+  .viewer { flex: 1; white-space: pre-wrap; word-wrap: break-word; margin: 0; padding: 12px 14px; overflow: auto;
+            font: 13px/1.6 -apple-system, BlinkMacSystemFont, sans-serif; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .note { font-size: 11px; color: var(--muted); margin-top: 10px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Audio to Text</h1>
-  <p class="sub">Uzun ses kayıtlarını parçalara bölüp OpenAI Whisper ile metne çevirir.</p>
+  <div class="topbar">
+    <h1 id="appTitle">Audio to Text</h1>
+    <button class="icon-btn" id="openSettings" title="Ayarlar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
 
-  <div class="card banner" id="keyCard" style="display:none">
-    <h2>OpenAI API anahtarı gerekli</h2>
+  <div class="panel drop" id="drop">
+    <div class="file-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+    <div class="file-meta">
+      <div class="file-name" id="fileName">Ses dosyası seçilmedi</div>
+      <div class="file-sub" id="fileSub">Seçin ya da buraya sürükleyin · m4a, mp3, wav, mp4…</div>
+    </div>
+    <button class="btn" id="pick">Seç…</button>
+    <button class="icon-btn" id="clearInput" title="Dosyayı kaldır" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <input type="file" id="fileInput" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.flac,.webm,.aac" hidden>
+  </div>
+
+  <div class="section-label">Seçenekler</div>
+  <div class="panel">
     <div class="row">
-      <div style="flex:1"><input type="password" id="keyInput" placeholder="sk-..." style="width:100%"></div>
-      <button class="primary" id="keySave">Kaydet</button>
+      <span>Ses dili</span>
+      <select id="language">
+        {% for code, name in languages %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+      </select>
     </div>
-    <p style="margin:8px 0 0;font-size:13px">Anahtar yalnızca bu bilgisayardaki <code>.env</code> dosyasına kaydedilir.</p>
-  </div>
-
-  <div class="card">
-    <h2><span class="step">1</span>Ses dosyası</h2>
-    <div class="drop" id="drop">
-      <button id="pick">Ses dosyası seç…</button>
-      <div style="margin-top:8px;font-size:13px">ya da dosyayı buraya sürükleyin · m4a, mp3, wav, mp4, ogg, flac…</div>
-      <input type="file" id="fileInput" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.flac,.webm,.aac" hidden>
-    </div>
-    <div class="fileinfo" id="fileInfo"></div>
-  </div>
-
-  <div class="card">
-    <h2><span class="step">2</span>Ayarlar</h2>
     <div class="row">
-      <div>
-        <label for="language">Ses dili</label>
-        <select id="language">
-          {% for code, name in languages %}<option value="{{ code }}" {% if code == 'tr' %}selected{% endif %}>{{ name }}</option>{% endfor %}
-        </select>
+      <span class="label">Çeviri motoru<span class="hint" id="engineHint"></span></span>
+      <div class="segmented" id="engine">
+        <button data-value="openai">OpenAI</button>
+        <button data-value="local">Bu Mac'te</button>
       </div>
-      <div>
-        <label for="segment">Parça süresi (dakika)</label>
-        <input type="number" id="segment" value="8" min="1" max="20" style="width:90px">
-      </div>
+    </div>
+    <div class="row">
+      <span class="label">Claude ile düzelt<span class="hint">Noktalama, yazım ve dolgu sözcükleri</span></span>
+      <label class="switch"><input type="checkbox" id="polish"><span></span></label>
+    </div>
+    <div class="row">
+      <span class="label">Claude ile özet çıkar<span class="hint">Ana noktalar ve yapılacaklar</span></span>
+      <label class="switch"><input type="checkbox" id="summary"><span></span></label>
     </div>
   </div>
 
-  <div class="card">
-    <h2><span class="step">3</span>Çalıştır</h2>
-    <div class="actions">
-      <div style="display:flex;gap:8px">
-        <button class="primary" id="start">Başlat</button>
-        <button id="stop">Durdur</button>
-      </div>
-      <button class="danger" id="clear">Temizle ve baştan başla</button>
+  <div class="run-area">
+    <div class="progress" id="progressWrap" style="display:none"><div id="progressBar"></div></div>
+    <div class="status-line" id="statusLine" style="display:none">
+      <span id="statusText"></span>
+      <button class="btn danger" id="stop" style="height:24px;padding:0 10px;font-size:12px;display:none">Durdur</button>
     </div>
-    <div class="bar"><div id="barFill"></div></div>
-    <div class="status" id="status">Bir ses dosyası seçerek başlayın.</div>
+    <button class="btn primary block" id="start">Başlat</button>
   </div>
 
-  <div class="card">
-    <div class="actions" style="margin-bottom:10px">
-      <h2 style="margin:0"><span class="step">4</span>Çıktılar</h2>
-      <button class="small" id="reveal">Klasörü Finder'da aç</button>
-    </div>
-    <ul class="files" id="files"><li class="empty">Henüz çıktı yok.</li></ul>
-    <div id="preview" style="display:none">
-      <div class="actions" style="margin-top:14px">
-        <b id="previewName"></b>
-        <div style="display:flex;gap:8px">
-          <button class="small" id="copy">Kopyala</button>
-          <button class="small" id="closePreview">Kapat</button>
+  <div class="section-label">
+    <span>Sonuçlar</span>
+    <button class="icon-btn" id="revealAll" title="Klasörü Finder'da aç">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    </button>
+  </div>
+  <div class="panel" id="runs"><div class="empty">Henüz sonuç yok.</div></div>
+</main>
+
+<!-- Ayarlar -->
+<div class="overlay" id="settings">
+  <div class="dialog">
+    <header>Ayarlar <button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+    <div class="body">
+      <div class="key-row" data-provider="openai">
+        <div class="key-head">
+          <div><div>OpenAI API anahtarı</div><div class="key-status"></div></div>
+          <div style="display:flex;gap:6px"><button class="btn" data-edit>Ekle</button><button class="btn danger" data-remove>Kaldır</button></div>
+        </div>
+        <div class="key-edit"><input type="password" placeholder="sk-…" autocomplete="off"><button class="btn primary" data-save>Kaydet</button></div>
+      </div>
+      <div class="key-row" data-provider="anthropic">
+        <div class="key-head">
+          <div><div>Claude API anahtarı</div><div class="key-status"></div></div>
+          <div style="display:flex;gap:6px"><button class="btn" data-edit>Ekle</button><button class="btn danger" data-remove>Kaldır</button></div>
+        </div>
+        <div class="key-edit"><input type="password" placeholder="sk-ant-…" autocomplete="off"><button class="btn primary" data-save>Kaydet</button></div>
+      </div>
+      <div class="key-row">
+        <div class="key-head">
+          <div><div>Parça süresi</div><div class="key-status" style="font-family:inherit">Uzun kayıtlar bu uzunlukta bölünür</div></div>
+          <div style="display:flex;align-items:center;gap:6px"><input type="number" id="segment" min="1" max="20" value="8"> dk</div>
         </div>
       </div>
-      <pre id="previewText"></pre>
+      <div class="note">Anahtarlar bir kez kaydedilir ve yalnızca bu Mac'teki <code>.env</code> dosyasında saklanır; tekrar sorulmaz.
+        OpenAI anahtarı "OpenAI" motoru için, Claude anahtarı düzeltme ve özet için gerekir. "Bu Mac'te" motoru anahtarsız çalışır.</div>
     </div>
   </div>
-</main>
+</div>
+
+<!-- Önceki sonuçlar sorusu -->
+<div class="overlay" id="askPrevious">
+  <div class="dialog">
+    <header>Önceki sonuçlar ne olsun?</header>
+    <div class="body"><p id="askPreviousText"></p></div>
+    <footer>
+      <button class="btn" data-close>Vazgeç</button>
+      <button class="btn danger" id="prevDelete">Sil ve başlat</button>
+      <button class="btn primary" id="prevKeep">Koru ve başlat</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Metin görüntüleyici -->
+<div class="overlay" id="viewer">
+  <div class="dialog wide">
+    <header><span id="viewerTitle"></span><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+    <pre class="viewer" id="viewerText"></pre>
+    <footer>
+      <button class="btn" id="viewerReveal">Finder'da göster</button>
+      <button class="btn" id="viewerSave">Kaydet…</button>
+      <button class="btn primary" id="viewerCopy">Kopyala</button>
+    </footer>
+  </div>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
-let current = {};
-// Masaüstü uygulamasında (desktop.py) yerel dosya pencereleri kullanılır
 const isDesktop = new URLSearchParams(location.search).has("desktop");
 const desktopApi = () => window.pywebview && window.pywebview.api;
-if (isDesktop) document.querySelectorAll("h1, .sub").forEach(el => el.remove());
-let previewPath = null;
-let lastFilesSignature = null;
+if (isDesktop) $("appTitle").textContent = "";
 
-const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
-const fmtDur = s => {
-  s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
-  return h ? `${h} sa ${m} dk` : m ? `${m} dk ${sec} sn` : `${sec} sn`;
-};
+const KIND_LABELS = { ozet: "Özet", duzenlenmis: "Düzenlenmiş metin", transkript: "Transkript" };
+let current = {};
+let lastRunsSignature = null;
+let viewerFile = null;
+const openSegments = new Set();
+
+// --- Tercihler (bir sonraki açılışta hatırlanır) ---
+const prefs = Object.assign({ language: "tr", engine: null, polish: false, summary: false, segment: 8 },
+                            JSON.parse(localStorage.getItem("prefs") || "{}"));
+const savePrefs = () => localStorage.setItem("prefs", JSON.stringify(prefs));
+$("language").value = prefs.language;
+$("polish").checked = prefs.polish;
+$("summary").checked = prefs.summary;
+$("segment").value = prefs.segment;
+
+const fmtDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+                      return h ? `${h} sa ${m} dk` : m ? `${m} dk ${x} sn` : `${x} sn`; };
+const fileUrl = p => "/files/" + p.split("/").map(encodeURIComponent).join("/");
 
 async function api(path, body) {
-  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify(body || {}) });
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "İstek başarısız");
+  if (!res.ok) { const e = new Error(data.error || "İstek başarısız"); e.data = data; throw e; }
   return data;
 }
 
-function setStatus(text, cls = "") { $("status").textContent = text; $("status").className = "status " + cls; }
+let localStatus = null;  // arka plandan gelmeyen (ön yüzde oluşan) mesaj
+function setStatus(text, cls = "") { localStatus = text ? { text, cls } : null; paintStatus(); }
+function paintStatus() {
+  const s = current, running = s.status === "running";
+  let msg = null;
+  if (running || ["done", "stopped", "error"].includes(s.status)) {
+    msg = { text: s.message, cls: s.status === "error" ? "error" : s.status === "done" ? "done" : "" };
+  }
+  if (localStatus && !running) msg = localStatus;
+  $("statusLine").style.display = msg && msg.text ? "flex" : "none";
+  $("statusText").textContent = msg ? msg.text : "";
+  $("statusLine").className = "status-line " + (msg ? msg.cls : "");
+}
 
+function openDialog(id) { $(id).classList.add("open"); }
+function closeDialog(id) { $(id).classList.remove("open"); }
+document.querySelectorAll(".overlay").forEach(o => {
+  o.addEventListener("mousedown", e => { if (e.target === o) closeDialog(o.id); });
+  o.querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeDialog(o.id));
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".overlay.open").forEach(o => closeDialog(o.id)); });
+
+// --- Motor seçimi ---
+function setEngine(value) {
+  prefs.engine = value; savePrefs();
+  document.querySelectorAll("#engine button").forEach(b => b.classList.toggle("on", b.dataset.value === value));
+  renderEngineHint();
+}
+document.querySelectorAll("#engine button").forEach(b => b.onclick = () => setEngine(b.dataset.value));
+
+function renderEngineHint() {
+  const s = current; if (!s.keys) return;
+  $("engineHint").textContent = prefs.engine === "openai"
+    ? (s.keys.openai ? "Bulutta, hızlı · dakikası ≈ $0.006" : "OpenAI anahtarı gerekli")
+    : (s.local_available ? "Ücretsiz, anahtarsız · ilk seferde model iner" : "Bu bilgisayarda kullanılamıyor");
+}
+
+["language", "polish", "summary", "segment"].forEach(id => $(id).addEventListener("change", () => {
+  prefs.language = $("language").value; prefs.polish = $("polish").checked;
+  prefs.summary = $("summary").checked; prefs.segment = Number($("segment").value) || 8; savePrefs();
+  if ((id === "polish" || id === "summary") && $(id).checked && current.keys && !current.keys.anthropic) openSettings("anthropic");
+}));
+
+// --- Dosya seçimi ---
 function upload(file) {
   if (!file) return;
   const form = new FormData(); form.append("audio", file);
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/upload");
-  xhr.upload.onprogress = e => {
-    if (e.lengthComputable) {
-      const pct = Math.round(e.loaded / e.total * 100);
-      $("barFill").style.width = pct + "%"; setStatus(`Dosya yükleniyor… %${pct}`);
-    }
-  };
+  xhr.upload.onprogress = e => e.lengthComputable && setStatus(`Dosya hazırlanıyor… %${Math.round(e.loaded / e.total * 100)}`);
   xhr.onload = () => {
-    $("barFill").style.width = "0";
-    if (xhr.status !== 200) {
-      let msg = "Yükleme başarısız"; try { msg = JSON.parse(xhr.responseText).error || msg; } catch {}
-      setStatus(msg, "error");
-    }
+    if (xhr.status !== 200) { let m = "Dosya eklenemedi"; try { m = JSON.parse(xhr.responseText).error || m; } catch {} setStatus(m, "error"); }
+    else setStatus("");
     refresh();
   };
-  xhr.onerror = () => setStatus("Yükleme başarısız", "error");
   xhr.send(form);
 }
-
-function render(s) {
-  current = s;
-  const running = s.status === "running";
-
-  $("keyCard").style.display = s.has_api_key && !s.key_invalid ? "none" : "block";
-
-  if (s.input_name) {
-    const cost = s.duration ? ` · tahmini maliyet ≈ $${(s.duration / 60 * 0.006).toFixed(2)}` : "";
-    $("fileInfo").innerHTML = `Seçili dosya: <b></b> · ${s.duration ? fmtDur(s.duration) : ""}${cost}`;
-    $("fileInfo").querySelector("b").textContent = s.input_name;
-    $("fileInfo").style.display = "block";
-  } else {
-    $("fileInfo").style.display = "none";
-  }
-
-  $("start").disabled = running || !s.input_name || !s.has_api_key;
-  $("start").textContent = ["done", "stopped", "error"].includes(s.status) ? "Tekrar başlat" : "Başlat";
-  $("stop").disabled = !running;
-  $("clear").disabled = running;
-  $("pick").disabled = running;
-  $("language").disabled = running;
-  $("segment").disabled = running;
-
-  if (s.total) {
-    // Bölme toplam ilerlemenin %15'i, metne çevirme %85'i sayılır
-    const base = s.phase === "transcribe" ? 0.15 : 0;
-    const pct = s.status === "done" ? 100 : (base + (s.current / s.total) * (s.phase === "split" ? 0.15 : 0.85)) * 100;
-    $("barFill").style.width = pct + "%";
-  } else if (s.status !== "running") {
-    $("barFill").style.width = s.status === "done" ? "100%" : "0";
-  }
-  if (s.message) setStatus(s.message, s.status === "error" ? "error" : s.status === "done" ? "done" : "");
-  else if (!s.input_name) setStatus("Bir ses dosyası seçerek başlayın.");
-
-  // Listeyi yalnızca dosyalar değişince yeniden çiz (açık oynatıcılar kaybolmasın)
-  const signature = JSON.stringify(s.files);
-  if (signature !== lastFilesSignature) { lastFilesSignature = signature; renderFiles(s.files); }
-
-  // Çeviri sürerken açık önizlemeyi güncel tut
-  if (previewPath && running) loadPreview();
-  if (previewPath && !s.files.some(f => f.path === previewPath)) closePreview();
-}
-
-function renderFiles(files) {
-  const list = $("files");
-  list.innerHTML = "";
-  if (!files.length) { list.innerHTML = '<li class="empty">Henüz çıktı yok.</li>'; }
-  for (const f of files) {
-    const li = document.createElement("li");
-    const url = "/files/" + f.path.split("/").map(encodeURIComponent).join("/");
-    const icon = f.kind === "transcript" ? "📝" : "🎧";
-    li.innerHTML = `<span>${icon}</span><span class="name"></span><span class="size">${fmtSize(f.size)}</span>`;
-    li.querySelector(".name").textContent = f.name;
-    if (f.kind === "transcript") {
-      const view = document.createElement("button"); view.className = "small"; view.textContent = "Görüntüle";
-      view.onclick = () => showPreview(f.path, f.name, url);
-      li.appendChild(view);
-    } else {
-      const play = document.createElement("button"); play.className = "small"; play.textContent = "Dinle";
-      play.onclick = () => {
-        const a = document.createElement("audio"); a.src = url; a.controls = true; a.autoplay = true;
-        play.replaceWith(a);
-      };
-      li.appendChild(play);
-    }
-    if (isDesktop) {
-      const save = document.createElement("button"); save.className = "small"; save.textContent = "Kaydet…";
-      save.onclick = async () => {
-        const r = await desktopApi().save_file(f.path);
-        if (r && r.error) setStatus(r.error, "error");
-      };
-      li.appendChild(save);
-    } else {
-      const dl = document.createElement("a"); dl.href = url + "?download=1";
-      dl.innerHTML = '<button class="small">İndir</button>'; li.appendChild(dl);
-    }
-    const rv = document.createElement("button"); rv.className = "small"; rv.textContent = "Finder";
-    rv.title = "Finder'da göster"; rv.onclick = () => api("/api/reveal", { path: f.path });
-    li.appendChild(rv);
-    list.appendChild(li);
-  }
-}
-
-async function loadPreview() {
-  const url = "/files/" + previewPath.split("/").map(encodeURIComponent).join("/");
-  const text = await fetch(url, { cache: "no-store" }).then(r => r.ok ? r.text() : "");
-  $("previewText").textContent = text.trim() || "(henüz metin yok)";
-}
-function showPreview(path, name) {
-  previewPath = path; $("previewName").textContent = name; $("preview").style.display = "block"; loadPreview();
-}
-function closePreview() { previewPath = null; $("preview").style.display = "none"; }
-
-async function refresh() {
-  try { render(await fetch("/api/state", { cache: "no-store" }).then(r => r.json())); }
-  catch { setStatus("Sunucuya ulaşılamıyor. app.py çalışıyor mu?", "error"); }
-}
-
 $("pick").onclick = async () => {
   if (isDesktop && desktopApi()) {
-    setStatus("Dosya hazırlanıyor…");
     const r = await desktopApi().pick_audio();
-    if (r && r.error) setStatus(r.error, "error");
+    if (r && r.error) setStatus(r.error, "error"); else if (r && r.ok) setStatus("");
     refresh();
-  } else {
-    $("fileInput").click();
-  }
+  } else $("fileInput").click();
 };
 $("fileInput").onchange = e => { upload(e.target.files[0]); e.target.value = ""; };
 const drop = $("drop");
 drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
 drop.ondragleave = () => drop.classList.remove("over");
-drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over");
-                     if (current.status !== "running") upload(e.dataTransfer.files[0]); };
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (current.status !== "running") upload(e.dataTransfer.files[0]); };
+$("clearInput").onclick = async () => { await api("/api/input/clear").catch(e => setStatus(e.message, "error")); setStatus(""); refresh(); };
 
-$("start").onclick = async () => {
-  closePreview();
-  try { await api("/api/start", { language: $("language").value, segment_minutes: $("segment").value }); }
-  catch (e) { setStatus(e.message, "error"); }
+// --- Başlat / Durdur ---
+async function start(previous) {
+  closeDialog("askPrevious");
+  setStatus("");
+  try {
+    await api("/api/start", { language: prefs.language, engine: prefs.engine, polish: prefs.polish,
+                              summary: prefs.summary, segment_minutes: prefs.segment, previous });
+  } catch (e) {
+    setStatus(e.message, "error");
+    if (e.data && e.data.need_key) openSettings(e.data.need_key);
+  }
   refresh();
+}
+$("start").onclick = () => {
+  const n = (current.runs || []).length;
+  if (!n) return start("keep");
+  $("askPreviousText").textContent = `${n} önceki sonuç var. Yeni sonuç bunların yanına eklenebilir ya da önce hepsi silinebilir.`;
+  openDialog("askPrevious");
 };
+$("prevKeep").onclick = () => start("keep");
+$("prevDelete").onclick = () => start("delete");
 $("stop").onclick = async () => { await api("/api/stop").catch(() => {}); refresh(); };
-$("clear").onclick = async () => {
-  if (!confirm("Seçili ses dosyası, parçalar ve transkript silinecek. Emin misiniz?")) return;
-  closePreview();
-  try { await api("/api/clear"); } catch (e) { setStatus(e.message, "error"); }
-  refresh();
+$("revealAll").onclick = () => api("/api/reveal", { path: "sonuclar" });
+
+// --- Sonuçlar ---
+function renderRuns(runs) {
+  const box = $("runs");
+  box.innerHTML = "";
+  if (!runs.length) { box.innerHTML = '<div class="empty">Henüz sonuç yok.</div>'; return; }
+  for (const run of runs) {
+    const el = document.createElement("div"); el.className = "run";
+    el.innerHTML = `<div class="run-head"><span class="run-title"></span>${run.active ? '<span class="badge">Sürüyor</span>' : ""}
+      <span class="run-date"></span>
+      <button class="icon-btn" data-act="reveal" title="Finder'da göster"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+      <button class="icon-btn" data-act="delete" title="Sil" ${run.active ? "disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
+      </div><div class="chips"></div><div class="segments"></div>`;
+    el.querySelector(".run-title").textContent = run.title;
+    el.querySelector(".run-date").textContent = run.created;
+    el.querySelector('[data-act="reveal"]').onclick = () => api("/api/reveal", { path: "sonuclar/" + run.id });
+    el.querySelector('[data-act="delete"]').onclick = async () => {
+      if (!confirm(`"${run.title}" sonucu silinsin mi?`)) return;
+      await api("/api/run/delete", { run: run.id }).catch(e => setStatus(e.message, "error")); refresh();
+    };
+    const chips = el.querySelector(".chips");
+    for (const f of run.files) {
+      const c = document.createElement("button"); c.className = "chip";
+      c.textContent = KIND_LABELS[f.kind] || f.name;
+      c.onclick = () => showFile(f, `${run.title} · ${c.textContent}`);
+      chips.appendChild(c);
+    }
+    if (run.segments.length) {
+      const seg = el.querySelector(".segments");
+      if (openSegments.has(run.id)) seg.classList.add("open");
+      const c = document.createElement("button"); c.className = "chip muted";
+      c.textContent = `${run.segments.length} ses parçası`;
+      c.onclick = () => { seg.classList.toggle("open"); seg.classList.contains("open") ? openSegments.add(run.id) : openSegments.delete(run.id); };
+      chips.appendChild(c);
+      for (const s of run.segments) {
+        const row = document.createElement("div"); row.className = "segment";
+        row.innerHTML = `<span></span><audio controls preload="none"></audio>`;
+        row.querySelector("span").textContent = s.name.replace(/\.m4a$/, "");
+        row.querySelector("audio").src = fileUrl(s.path);
+        seg.appendChild(row);
+      }
+    }
+    box.appendChild(el);
+  }
+}
+
+async function loadViewer() {
+  const text = await fetch(fileUrl(viewerFile.path), { cache: "no-store" }).then(r => r.ok ? r.text() : "");
+  $("viewerText").textContent = text.trim() || "(henüz metin yok)";
+}
+function showFile(file, title) { viewerFile = file; $("viewerTitle").textContent = title; loadViewer(); openDialog("viewer"); }
+$("viewerCopy").onclick = async () => {
+  await navigator.clipboard.writeText($("viewerText").textContent);
+  $("viewerCopy").textContent = "Kopyalandı ✓"; setTimeout(() => $("viewerCopy").textContent = "Kopyala", 1400);
 };
-$("reveal").onclick = () => api("/api/reveal", { path: "" });
-$("copy").onclick = async () => {
-  await navigator.clipboard.writeText($("previewText").textContent);
-  $("copy").textContent = "Kopyalandı ✓"; setTimeout(() => $("copy").textContent = "Kopyala", 1500);
-};
-$("closePreview").onclick = closePreview;
-$("keySave").onclick = async () => {
-  try { await api("/api/apikey", { key: $("keyInput").value }); $("keyInput").value = ""; }
-  catch (e) { alert(e.message); }
-  refresh();
+$("viewerReveal").onclick = () => api("/api/reveal", { path: viewerFile.path });
+$("viewerSave").onclick = async () => {
+  if (isDesktop && desktopApi()) {
+    const r = await desktopApi().save_file(viewerFile.path);
+    if (r && r.error) alert(r.error);
+  } else { location.href = fileUrl(viewerFile.path) + "?download=1"; }
 };
 
+// --- Ayarlar ---
+async function openSettings(focusProvider) {
+  const keys = await fetch("/api/settings", { cache: "no-store" }).then(r => r.json());
+  document.querySelectorAll(".key-row[data-provider]").forEach(row => {
+    const p = row.dataset.provider, value = keys[p];
+    const status = row.querySelector(".key-status");
+    const invalid = current.invalid_key === p;
+    status.textContent = invalid ? "Geçersiz – yenisini girin" : (value || "Eklenmedi");
+    status.className = "key-status" + (invalid ? " bad" : "");
+    row.querySelector("[data-edit]").textContent = value ? "Değiştir" : "Ekle";
+    row.querySelector("[data-remove]").style.display = value ? "" : "none";
+    const edit = row.querySelector(".key-edit"), input = row.querySelector("input");
+    edit.classList.toggle("open", p === focusProvider || invalid);
+    input.value = "";
+    row.querySelector("[data-edit]").onclick = () => { edit.classList.toggle("open"); input.focus(); };
+    row.querySelector("[data-save]").onclick = async () => {
+      try { await api("/api/settings", { [p]: input.value }); await refresh(); openSettings(); }
+      catch (e) { alert(e.message); }
+    };
+    input.onkeydown = e => { if (e.key === "Enter") row.querySelector("[data-save]").click(); };
+    row.querySelector("[data-remove]").onclick = async () => {
+      if (!confirm("Anahtar bu Mac'ten silinsin mi?")) return;
+      await api("/api/settings", { [p]: "" }); await refresh(); openSettings();
+    };
+  });
+  openDialog("settings");
+  if (focusProvider) setTimeout(() => document.querySelector(`.key-row[data-provider="${focusProvider}"] input`).focus(), 50);
+}
+$("openSettings").onclick = () => openSettings();
+
+// --- Genel durum ---
+function render(s) {
+  current = s;
+  const running = s.status === "running";
+  if (!prefs.engine || (prefs.engine === "local" && !s.local_available)) {
+    setEngine(s.keys.openai || !s.local_available ? "openai" : "local");
+  } else {
+    document.querySelectorAll("#engine button").forEach(b => b.classList.toggle("on", b.dataset.value === prefs.engine));
+    renderEngineHint();
+  }
+
+  $("fileName").textContent = s.input_name || "Ses dosyası seçilmedi";
+  $("fileSub").textContent = s.input_name ? (s.duration ? fmtDur(s.duration) : "")
+                                          : "Seçin ya da buraya sürükleyin · m4a, mp3, wav, mp4…";
+  $("pick").textContent = s.input_name ? "Değiştir" : "Seç…";
+  $("pick").disabled = running;
+  $("clearInput").style.display = s.input_name && !running ? "" : "none";
+
+  for (const id of ["language", "polish", "summary"]) $(id).disabled = running;
+  document.querySelectorAll("#engine button").forEach(b => b.disabled = running || (b.dataset.value === "local" && !s.local_available));
+  $("start").disabled = running || !s.input_name;
+  $("start").style.display = running ? "none" : "";
+  $("stop").style.display = running ? "" : "none";
+  $("progressWrap").style.display = running ? "block" : "none";
+  $("progressBar").style.width = (s.progress || 0) + "%";
+  paintStatus();
+
+  const sig = JSON.stringify(s.runs);
+  if (sig !== lastRunsSignature) { lastRunsSignature = sig; renderRuns(s.runs); }
+  if (viewerFile && running && $("viewer").classList.contains("open")) loadViewer();
+}
+
+async function refresh() {
+  try { render(await fetch("/api/state", { cache: "no-store" }).then(r => r.json())); }
+  catch { setStatus("Arka plana ulaşılamıyor.", "error"); }
+}
 refresh();
 setInterval(refresh, 1000);
 </script>
