@@ -89,9 +89,10 @@ PLIST
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1
 
 # Açıksa kapat, eskisini değiştir
-if pgrep -f "$DEST/$APP_NAME.app/Contents/MacOS/" >/dev/null || pgrep -f "$REPO_DIR/desktop.py|python3 desktop.py" >/dev/null; then
+# (Uygulama çalışırken süreç "python desktop.py" olarak görünür)
+if pgrep -f "$DEST/$APP_NAME.app/Contents/MacOS/|python[0-9.]* desktop.py" >/dev/null; then
   osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
-  sleep 1
+  for _ in 1 2 3 4 5; do pgrep -f "python[0-9.]* desktop.py" >/dev/null || break; sleep 1; done
 fi
 mkdir -p "$DEST"
 rm -rf "$DEST/$APP_NAME.app"

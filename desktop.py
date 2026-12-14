@@ -13,10 +13,14 @@ import webview
 from werkzeug.serving import make_server
 
 import app as backend
+import core
 
 APP_NAME = "Audio to Text"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-AUDIO_TYPES = ("Ses dosyaları (*.m4a;*.mp3;*.wav;*.mp4;*.mpeg;*.mpga;*.webm;*.ogg;*.flac;*.aac)",)
+AUDIO_TYPES = (
+    "Ses ve video dosyaları (" + ";".join("*" + ext for ext in core.SUPPORTED_EXTENSIONS) + ")",
+    "Tüm dosyalar (*.*)",
+)
 
 
 class Api:
@@ -33,6 +37,21 @@ class Api:
         src = paths[0]
         error = backend.set_input(os.path.basename(src), lambda dst: shutil.copyfile(src, dst))
         return {"error": error} if error else {"ok": True}
+
+    def fit_height(self, content_height):
+        """Pencere yüksekliğini sayfa içeriğine uydurur (ekrana sığacak kadar)."""
+        title_bar = 28
+        height = int(max(420, min(content_height + title_bar, self.max_height())))
+        if abs(self.window.height - height) > 4:
+            self.window.resize(self.window.width, height)
+
+    @staticmethod
+    def max_height():
+        try:
+            from AppKit import NSScreen
+            return NSScreen.mainScreen().visibleFrame().size.height - 40
+        except Exception:
+            return 860
 
     def save_file(self, rel_path):
         """Çıktı dosyasını yerel 'Farklı Kaydet' penceresiyle istenen yere kopyalar."""
@@ -82,7 +101,7 @@ def main():
     api = Api()
     window = webview.create_window(
         APP_NAME, f"http://127.0.0.1:{port}/?desktop=1", js_api=api,
-        width=540, height=720, min_size=(440, 520),
+        width=540, height=620, min_size=(440, 420),
     )
     api.window = window
 

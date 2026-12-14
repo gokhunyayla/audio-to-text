@@ -120,27 +120,27 @@
 </head>
 <body>
 <main>
-  <div class="topbar">
-    <h1 id="appTitle">Audio to Text</h1>
-    <button class="icon-btn" id="openSettings" title="Ayarlar">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-    </button>
-  </div>
+  <div class="topbar" id="topbar"><h1>Audio to Text</h1></div>
 
   <div class="panel drop" id="drop">
     <div class="file-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
     <div class="file-meta">
       <div class="file-name" id="fileName">Ses dosyası seçilmedi</div>
-      <div class="file-sub" id="fileSub">Seçin ya da buraya sürükleyin · m4a, mp3, wav, mp4…</div>
+      <div class="file-sub" id="fileSub">Seçin ya da sürükleyin · m4a, mp3, wav, qta (Sesli Notlar)…</div>
     </div>
     <button class="btn" id="pick">Seç…</button>
     <button class="icon-btn" id="clearInput" title="Dosyayı kaldır" style="display:none">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
     </button>
-    <input type="file" id="fileInput" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.flac,.webm,.aac" hidden>
+    <input type="file" id="fileInput" accept="audio/*,video/*,.qta,.m4a,.mov,.caf,.aiff,.opus" hidden>
   </div>
 
-  <div class="section-label">Seçenekler</div>
+  <div class="section-label">
+    <span>Seçenekler</span>
+    <button class="icon-btn" id="openSettings" title="Ayarlar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
   <div class="panel">
     <div class="row">
       <span>Ses dili</span>
@@ -244,7 +244,7 @@
 const $ = id => document.getElementById(id);
 const isDesktop = new URLSearchParams(location.search).has("desktop");
 const desktopApi = () => window.pywebview && window.pywebview.api;
-if (isDesktop) $("appTitle").textContent = "";
+if (isDesktop) $("topbar").style.display = "none";
 
 const KIND_LABELS = { ozet: "Özet", duzenlenmis: "Düzenlenmiş metin", transkript: "Transkript" };
 let current = {};
@@ -472,7 +472,7 @@ function render(s) {
 
   $("fileName").textContent = s.input_name || "Ses dosyası seçilmedi";
   $("fileSub").textContent = s.input_name ? (s.duration ? fmtDur(s.duration) : "")
-                                          : "Seçin ya da buraya sürükleyin · m4a, mp3, wav, mp4…";
+                                          : "Seçin ya da sürükleyin · m4a, mp3, wav, qta (Sesli Notlar)…";
   $("pick").textContent = s.input_name ? "Değiştir" : "Seç…";
   $("pick").disabled = running;
   $("clearInput").style.display = s.input_name && !running ? "" : "none";
@@ -489,7 +489,19 @@ function render(s) {
   const sig = JSON.stringify(s.runs);
   if (sig !== lastRunsSignature) { lastRunsSignature = sig; renderRuns(s.runs); }
   if (viewerFile && running && $("viewer").classList.contains("open")) loadViewer();
+  requestAnimationFrame(fitWindow);
 }
+
+// Masaüstünde pencere yüksekliğini içeriğe göre ayarla (alttaki boşluk kalmasın)
+let lastFitHeight = 0;
+function fitWindow() {
+  if (!isDesktop || !desktopApi() || !desktopApi().fit_height) return;
+  const h = Math.ceil(document.querySelector("main").getBoundingClientRect().height);
+  if (Math.abs(h - lastFitHeight) < 4) return;
+  lastFitHeight = h;
+  desktopApi().fit_height(h);
+}
+window.addEventListener("pywebviewready", fitWindow);
 
 async function refresh() {
   try { render(await fetch("/api/state", { cache: "no-store" }).then(r => r.json())); }

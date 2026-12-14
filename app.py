@@ -13,7 +13,6 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 from flask import Flask, abort, jsonify, render_template, request, send_from_directory
-from werkzeug.utils import secure_filename
 
 import core
 
@@ -52,7 +51,7 @@ def restore_previous_input():
     """Uygulama yeniden açıldığında daha önce seçilen dosyayı hatırla."""
     if not os.path.isdir(INPUT_DIR):
         return
-    names = [n for n in os.listdir(INPUT_DIR) if n.lower().endswith(core.SUPPORTED_EXTENSIONS)]
+    names = [n for n in os.listdir(INPUT_DIR) if not n.startswith(".")]
     if not names:
         return
     try:
@@ -264,18 +263,18 @@ def set_input(original_name, save_to):
     """Yeni girdi dosyasını workspace/girdi altına koyar. Hata varsa mesaj döndürür."""
     if state["status"] == "running":
         return "Bir işlem sürüyor, önce durdurun."
-    name = secure_filename(original_name) or "ses.m4a"
-    if not name.lower().endswith(core.SUPPORTED_EXTENSIONS):
-        return "Desteklenmeyen dosya türü."
+    # Adı olduğu gibi koru (boşluk, Türkçe karakter); yalnızca klasör ayırıcılarını ve baştaki noktayı temizle
+    name = os.path.basename(original_name.replace("\\", "/")).replace(os.sep, "_").lstrip(".").strip() or "ses"
     shutil.rmtree(INPUT_DIR, ignore_errors=True)
     os.makedirs(INPUT_DIR, exist_ok=True)
     path = os.path.join(INPUT_DIR, name)
     save_to(path)
     try:
+        core.pick_audio_stream(path)  # içinde çözülebilen ses var mı?
         duration = core.get_duration(path)
     except Exception as exc:
-        os.remove(path)
-        return f"Ses dosyası okunamadı: {exc}"
+        shutil.rmtree(INPUT_DIR, ignore_errors=True)
+        return f"Bu dosya kullanılamıyor: {exc}"
     update(status="ready", input_name=name, duration=duration, progress=0, message="")
     return None
 

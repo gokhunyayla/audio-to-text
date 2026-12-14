@@ -11,7 +11,12 @@ import os
 import subprocess
 from math import ceil
 
-SUPPORTED_EXTENSIONS = (".m4a", ".mp3", ".wav", ".mp4", ".mpeg", ".mpga", ".webm", ".ogg", ".flac", ".aac")
+# Seçme penceresinde gösterilen uzantılar. Bunların dışındaki dosyalar da içinde ses varsa kabul edilir.
+SUPPORTED_EXTENSIONS = (".m4a", ".mp3", ".wav", ".mp4", ".mov", ".qta", ".caf", ".aif", ".aiff", ".aac",
+                        ".flac", ".ogg", ".opus", ".webm", ".mpeg", ".mpga", ".m4b", ".3gp", ".amr", ".wma", ".mkv")
+
+# FFmpeg'in çözemediği ses kodekleri (ör. Sesli Notlar'ın uzamsal ses kanalı)
+UNDECODABLE_CODECS = {"apple_apac", "unknown", "none"}
 
 LOCAL_WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
 OPENAI_WHISPER_MODEL = "whisper-1"
@@ -34,9 +39,30 @@ def get_duration(file_path):
     return float(result.stdout.strip())
 
 
+def pick_audio_stream(file_path):
+    """Dosyadaki çözülebilen ilk ses kanalının sırasını döndürür; ses yoksa hata verir.
+
+    Ör. Sesli Notlar (.qta) kayıtlarında normal bir AAC kanalının yanında FFmpeg'in
+    çözemediği bir uzamsal ses (APAC) kanalı da bulunur; her zaman çözülebileni seçilir.
+    """
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_name",
+         "-of", "csv=p=0", file_path],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    codecs = [c.strip() for c in result.stdout.splitlines() if c.strip()]
+    if result.returncode != 0 or not codecs:
+        raise RuntimeError("Dosyada ses bulunamadı.")
+    for index, codec in enumerate(codecs):
+        if codec not in UNDECODABLE_CODECS:
+            return index
+    raise RuntimeError(f"Bu dosyadaki ses biçimi desteklenmiyor ({', '.join(codecs)}).")
+
+
 def split_audio(input_file, output_folder, segment_seconds=8 * 60, on_progress=None, should_stop=None):
     """Ses dosyasını eşit uzunlukta parçalara böler ve parça yollarını döndürür."""
     os.makedirs(output_folder, exist_ok=True)
+    stream = pick_audio_stream(input_file)
     num_segments = max(1, ceil(get_duration(input_file) / segment_seconds))
     paths = []
     for i in range(num_segments):
@@ -45,7 +71,7 @@ def split_audio(input_file, output_folder, segment_seconds=8 * 60, on_progress=N
         output_path = os.path.join(output_folder, f"parca_{i + 1:03d}.m4a")
         result = subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-ss", str(i * segment_seconds), "-i", input_file,
-             "-t", str(segment_seconds), "-vn", "-c:a", "aac", "-b:a", "128k", output_path],
+             "-t", str(segment_seconds), "-map", f"0:a:{stream}", "-vn", "-c:a", "aac", "-b:a", "128k", output_path],
             stderr=subprocess.PIPE, text=True,
         )
         if result.returncode != 0:
