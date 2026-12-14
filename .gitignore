@@ -3,3 +3,4 @@
 workspace/
 __pycache__/
 .venv/
+ayarlar.json

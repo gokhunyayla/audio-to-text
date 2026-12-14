@@ -114,24 +114,38 @@ Launchpad, Spotlight ya da Dock'tan açabilirsiniz. Kurmadan denemek için: `.ve
 
 | Seçenek | Ne yapar | Gereken |
 |---|---|---|
-| **OpenAI** motoru | Sesi OpenAI Whisper ile bulutta yazıya döker (dakikası ≈ $0.006) | OpenAI API anahtarı |
-| **Bu Mac'te** motoru | Sesi bilgisayarınızda Whisper ile yazıya döker; ücretsiz, internet gerekmez (ilk seferde ~1,6 GB model iner) | Apple Silicon Mac |
-| **Claude ile düzelt** | Transkriptin noktalama, yazım ve dolgu sözcüklerini düzeltir | Claude API anahtarı |
-| **Claude ile özet çıkar** | Özet, ana noktalar ve yapılacaklar listesi çıkarır | Claude API anahtarı |
+| **OpenAI** motoru | Sesi OpenAI `gpt-transcribe` ile bulutta yazıya döker (dakikası ≈ $0.0045) | OpenAI API anahtarı |
+| **Bu Mac'te** motoru | Sesi bilgisayarınızda Whisper large-v3 ile yazıya döker; ücretsiz, internet gerekmez. Kelime bazında güven skoru verir | Apple Silicon Mac |
+| **Çift kontrol** | Kaydı iki motorla ayrı ayrı çevirir, farklı duyulan kelimeleri işaretler | OpenAI anahtarı + Apple Silicon |
+| **Metni düzelt** | Okunabilirlik için noktalama ve dolgu sözcüklerini düzeltir; emin olmadığı yeri `[?]` ile işaretler, rakam/isim/kararlara dokunmaz | Claude **ya da** OpenAI anahtarı |
+| **Özet çıkar** | Özet, ana noktalar, kararlar ve yapılacaklar; belirsiz yerleri "kayıttan doğrulanmalı" diye belirtir | Claude **ya da** OpenAI anahtarı |
 
-> Claude API ses dosyası kabul etmez; bu yüzden sesi yazıya dökmek için OpenAI ya da yerel motor kullanılır, Claude ise çıkan metni işler.
-> Yalnızca Claude anahtarınız varsa "Bu Mac'te" motoru + Claude seçenekleriyle uygulama tamamen çalışır.
+Düzeltme ve özeti hangi servisin yapacağını seçebilirsiniz: **Claude** (Claude Opus 5.5) ya da **OpenAI** (GPT-6.3 Astra). Yalnızca OpenAI anahtarınız varsa her şey tek anahtarla çalışır.
+
+> Düzeltme ve özet doğruluk kontrolü değildir: motor bir kelimeyi yanlış duyduysa metin modeli onu ancak tahminle düzeltebilir. Asıl kaynak ham transkript ve **İncele** ekranıdır.
+> Claude API ses dosyası kabul etmez; bu yüzden sesi yazıya dökmekte kullanılmaz.
+
+### Doğruluk
+
+Hiçbir otomatik ses tanıma %100 doğruluk garanti etmez. Bu uygulama hatayı en aza indirip kalan şüpheli yerleri size gösterir:
+
+- Kayıt sabit sürelerle değil, **konuşmadaki duraklamalardan** bölünür; kelime kesilmez. Her parçaya önceki parçanın sonu bağlam olarak verilir.
+- **Dil**: karışık toplantılar için "Türkçe + English" seçin; dil parça parça algılanır.
+- **İsimler ve terimler** (⚙︎ Ayarlar): kayıtta geçen kişi, şirket, ürün adlarını yazın; motorlara ve Claude'a doğru yazılış olarak verilir.
+- **İncele** ekranı: şüpheli kelimeler sarıyla işaretlenir. Zamana tıklayınca kaydın o anı çalar; metne tıklayıp düzeltebilir ya da "Doğru ✓" diyebilirsiniz. Düzeltmeler transkripte işlenir.
+
+Kararlar, rakamlar, tarihler ve isimler gibi kritik yerleri İncele ekranından kayda karşı kontrol etmeniz önerilir.
 
 ### Kullanım
 
-1. **Seç…** ile ses dosyasını seçin (ya da pencereye sürükleyin).
-2. Ses dilini, çeviri motorunu ve Claude seçeneklerini belirleyin (seçimleriniz hatırlanır).
+1. **Seç…** ile ses dosyasını seçin (ya da pencereye sürükleyin). Sesli Notlar (.qta) dahil çoğu ses/video dosyası açılır.
+2. Ses dilini, motoru ve seçenekleri belirleyin (seçimleriniz hatırlanır).
 3. **Başlat**'a basın. Daha önceki sonuçlar varsa **korunsun mu, silinsin mi** diye sorulur.
-4. **Sonuçlar** bölümünde her çalıştırma ayrı görünür: Özet / Düzenlenmiş metin / Transkript'e tıklayıp okuyabilir, kopyalayabilir, **Kaydet…** ile istediğiniz yere kaydedebilirsiniz. Tek bir sonucu çöp kutusu simgesiyle silebilirsiniz.
+4. **Sonuçlar** bölümünde **İncele** ile şüpheli yerleri kontrol edin; Özet / Düzenlenmiş metin / Transkript'i açıp kopyalayabilir ya da **Kaydet…** ile kaydedebilirsiniz.
 
 ### API anahtarları
 
-- Sağ üstteki **⚙︎ Ayarlar**'dan eklenir. Bir kez girilir, tekrar sorulmaz.
+- **Seçenekler** başlığının yanındaki **⚙︎ Ayarlar**'dan eklenir. Bir kez girilir, tekrar sorulmaz.
 - Aynı yerden **Değiştir** ya da **Kaldır** ile güncellenebilir. Anahtar geçersizse uygulama bunu Ayarlar'da işaretler.
 - Anahtarlar yalnızca bu Mac'teki `.env` dosyasında saklanır (yalnızca sizin okuyabileceğiniz izinle).
 

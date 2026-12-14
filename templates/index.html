@@ -90,10 +90,6 @@
   .chip.muted { color: var(--muted); }
   .badge { font-size: 10px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
            padding: 1px 6px; border-radius: 8px; }
-  .segments { margin-top: 6px; display: none; }
-  .segments.open { display: block; }
-  .segment { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 3px 0; }
-  .segment audio { height: 26px; flex: 1; }
   .empty { padding: 14px 12px; color: var(--muted); text-align: center; }
 
   .overlay { position: fixed; inset: 0; background: var(--overlay); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
@@ -116,6 +112,28 @@
   .viewer { flex: 1; white-space: pre-wrap; word-wrap: break-word; margin: 0; padding: 12px 14px; overflow: auto;
             font: 13px/1.6 -apple-system, BlinkMacSystemFont, sans-serif; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .note { font-size: 11px; color: var(--muted); margin-top: 10px; }
+  textarea { width: 100%; min-height: 84px; resize: vertical; font: 12px/1.5 inherit; color: var(--text); background: var(--field);
+             border: 1px solid transparent; border-radius: 7px; padding: 7px 9px; margin-top: 8px; outline: none; }
+  textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .chip.warn { background: color-mix(in srgb, #f5a524 22%, var(--field)); }
+  .review-bar { display: flex; align-items: center; gap: 8px; padding: 6px 14px 10px; flex-wrap: wrap; }
+  .review-bar audio { flex: 1; min-width: 220px; height: 32px; }
+  .review-list { flex: 1; overflow: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .seg { display: flex; gap: 10px; padding: 8px 14px; align-items: flex-start; }
+  .seg + .seg { border-top: 1px solid var(--line); }
+  .seg.flag { background: color-mix(in srgb, #f5a524 8%, transparent); }
+  .seg.playing { box-shadow: inset 3px 0 0 var(--accent); }
+  .seg-time { font: 11px/20px ui-monospace, "SF Mono", monospace; color: var(--accent); flex: none; padding: 0 4px; border-radius: 4px; }
+  .seg-time:hover { background: var(--field); }
+  .seg-body { flex: 1; min-width: 0; }
+  .seg-text { line-height: 20px; outline: none; border-radius: 4px; padding: 0 2px; margin: 0 -2px; cursor: text; }
+  .seg-edit { width: 100%; min-height: 0; margin: 0; padding: 2px 6px; font: 13px/20px -apple-system, BlinkMacSystemFont, sans-serif;
+              resize: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .seg-text mark { background: color-mix(in srgb, #f5a524 45%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+  .seg-note { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .seg-note b { font-weight: 500; color: var(--text); }
+  .seg-actions { display: flex; gap: 2px; flex: none; }
+  .seg-ok { font-size: 11px; color: var(--ok); line-height: 20px; flex: none; }
 </style>
 </head>
 <body>
@@ -155,13 +173,24 @@
         <button data-value="local">Bu Mac'te</button>
       </div>
     </div>
+    <div class="row" id="crosscheckRow">
+      <span class="label">Çift kontrol<span class="hint">İki motorla çevirir, farklı duyulan kelimeleri işaretler</span></span>
+      <label class="switch"><input type="checkbox" id="crosscheck"><span></span></label>
+    </div>
     <div class="row">
-      <span class="label">Claude ile düzelt<span class="hint">Noktalama, yazım ve dolgu sözcükleri</span></span>
+      <span class="label">Metni düzelt<span class="hint">Okunabilirlik için noktalama ve dolgu sözcükleri</span></span>
       <label class="switch"><input type="checkbox" id="polish"><span></span></label>
     </div>
     <div class="row">
-      <span class="label">Claude ile özet çıkar<span class="hint">Ana noktalar ve yapılacaklar</span></span>
+      <span class="label">Özet çıkar<span class="hint">Ana noktalar, kararlar ve yapılacaklar</span></span>
       <label class="switch"><input type="checkbox" id="summary"><span></span></label>
+    </div>
+    <div class="row" id="textProviderRow">
+      <span class="label">Düzeltme ve özeti yapan<span class="hint" id="textProviderHint"></span></span>
+      <div class="segmented" id="textProvider">
+        <button data-value="anthropic">Claude</button>
+        <button data-value="openai">OpenAI</button>
+      </div>
     </div>
   </div>
 
@@ -204,12 +233,16 @@
       </div>
       <div class="key-row">
         <div class="key-head">
-          <div><div>Parça süresi</div><div class="key-status" style="font-family:inherit">Uzun kayıtlar bu uzunlukta bölünür</div></div>
-          <div style="display:flex;align-items:center;gap:6px"><input type="number" id="segment" min="1" max="20" value="8"> dk</div>
+          <div><div>Yerel model</div><div class="key-status" style="font-family:inherit">"Bu Mac'te" motoru ve çift kontrol için</div></div>
+          <div class="segmented" id="localModel"><button data-value="accurate">En doğru</button><button data-value="fast">Hızlı</button></div>
         </div>
       </div>
+      <div class="key-row">
+        <div><div>İsimler ve terimler</div><div class="key-status" style="font-family:inherit">Kayıtta geçen kişi, şirket, ürün adları ve kısaltmalar – her satıra bir tane. Doğru yazılmalarını sağlar.</div></div>
+        <textarea id="glossary" placeholder="Thurman&#10;Global KickOff&#10;SASE"></textarea>
+      </div>
       <div class="note">Anahtarlar bir kez kaydedilir ve yalnızca bu Mac'teki <code>.env</code> dosyasında saklanır; tekrar sorulmaz.
-        OpenAI anahtarı "OpenAI" motoru için, Claude anahtarı düzeltme ve özet için gerekir. "Bu Mac'te" motoru anahtarsız çalışır.</div>
+        OpenAI anahtarı "OpenAI" motoru için gerekir; düzeltme ve özet için Claude ya da OpenAI anahtarından biri yeter. "Bu Mac'te" motoru anahtarsız çalışır.</div>
     </div>
   </div>
 </div>
@@ -223,6 +256,22 @@
       <button class="btn" data-close>Vazgeç</button>
       <button class="btn danger" id="prevDelete">Sil ve başlat</button>
       <button class="btn primary" id="prevKeep">Koru ve başlat</button>
+    </footer>
+  </div>
+</div>
+
+<!-- İnceleme ekranı -->
+<div class="overlay" id="review">
+  <div class="dialog wide">
+    <header><span id="reviewTitle"></span><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+    <div class="review-bar">
+      <div class="segmented" id="reviewFilter"><button data-value="all" class="on">Tümü</button><button data-value="flag">Kontrol edilecek</button></div>
+      <audio id="reviewAudio" controls preload="metadata"></audio>
+    </div>
+    <div class="review-list" id="reviewList"></div>
+    <footer style="justify-content:space-between;align-items:center">
+      <span class="note" style="margin:0">Zamana tıklayınca o andan dinlersiniz · metne tıklayıp düzeltebilirsiniz</span>
+      <span style="display:flex;gap:8px"><button class="btn" id="reviewCopy">Kopyala</button><button class="btn primary" data-close>Bitti</button></span>
     </footer>
   </div>
 </div>
@@ -250,16 +299,15 @@ const KIND_LABELS = { ozet: "Özet", duzenlenmis: "Düzenlenmiş metin", transkr
 let current = {};
 let lastRunsSignature = null;
 let viewerFile = null;
-const openSegments = new Set();
 
 // --- Tercihler (bir sonraki açılışta hatırlanır) ---
-const prefs = Object.assign({ language: "tr", engine: null, polish: false, summary: false, segment: 8 },
+const prefs = Object.assign({ language: "", engine: null, crosscheck: true, polish: false, summary: false, textProvider: null },
                             JSON.parse(localStorage.getItem("prefs") || "{}"));
 const savePrefs = () => localStorage.setItem("prefs", JSON.stringify(prefs));
 $("language").value = prefs.language;
 $("polish").checked = prefs.polish;
 $("summary").checked = prefs.summary;
-$("segment").value = prefs.segment;
+$("crosscheck").checked = prefs.crosscheck;
 
 const fmtDur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
                       return h ? `${h} sa ${m} dk` : m ? `${m} dk ${x} sn` : `${x} sn`; };
@@ -305,15 +353,33 @@ document.querySelectorAll("#engine button").forEach(b => b.onclick = () => setEn
 function renderEngineHint() {
   const s = current; if (!s.keys) return;
   $("engineHint").textContent = prefs.engine === "openai"
-    ? (s.keys.openai ? "Bulutta, hızlı · dakikası ≈ $0.006" : "OpenAI anahtarı gerekli")
-    : (s.local_available ? "Ücretsiz, anahtarsız · ilk seferde model iner" : "Bu bilgisayarda kullanılamıyor");
+    ? (s.keys.openai ? "gpt-transcribe · dakikası ≈ $0.0045" : "OpenAI anahtarı gerekli")
+    : (s.local_available ? "Ücretsiz, anahtarsız · şüpheli kelimeleri işaretler" : "Bu bilgisayarda kullanılamıyor");
+  $("crosscheckRow").style.display = prefs.engine === "openai" && s.local_available ? "" : "none";
 }
 
-["language", "polish", "summary", "segment"].forEach(id => $(id).addEventListener("change", () => {
+["language", "polish", "summary", "crosscheck"].forEach(id => $(id).addEventListener("change", () => {
   prefs.language = $("language").value; prefs.polish = $("polish").checked;
-  prefs.summary = $("summary").checked; prefs.segment = Number($("segment").value) || 8; savePrefs();
-  if ((id === "polish" || id === "summary") && $(id).checked && current.keys && !current.keys.anthropic) openSettings("anthropic");
+  prefs.summary = $("summary").checked; prefs.crosscheck = $("crosscheck").checked; savePrefs();
+  renderTextProvider();
+  if ((id === "polish" || id === "summary") && $(id).checked && current.keys && !current.keys[prefs.textProvider]) openSettings(prefs.textProvider);
 }));
+
+// --- Düzeltme/özet sağlayıcısı ---
+function renderTextProvider() {
+  const s = current; if (!s.keys) return;
+  if (!prefs.textProvider) { prefs.textProvider = s.keys.anthropic || !s.keys.openai ? "anthropic" : "openai"; savePrefs(); }
+  document.querySelectorAll("#textProvider button").forEach(b => b.classList.toggle("on", b.dataset.value === prefs.textProvider));
+  $("textProviderRow").style.display = prefs.polish || prefs.summary ? "" : "none";
+  const label = prefs.textProvider === "openai" ? "OpenAI" : "Claude";
+  $("textProviderHint").textContent = s.keys[prefs.textProvider]
+    ? (prefs.textProvider === "openai" ? "GPT-6.3 Astra" : "Claude Opus 5.5")
+    : `${label} anahtarı gerekli`;
+}
+document.querySelectorAll("#textProvider button").forEach(b => b.onclick = () => {
+  prefs.textProvider = b.dataset.value; savePrefs(); renderTextProvider();
+  if ((prefs.polish || prefs.summary) && !current.keys[prefs.textProvider]) openSettings(prefs.textProvider);
+});
 
 // --- Dosya seçimi ---
 function upload(file) {
@@ -348,8 +414,8 @@ async function start(previous) {
   closeDialog("askPrevious");
   setStatus("");
   try {
-    await api("/api/start", { language: prefs.language, engine: prefs.engine, polish: prefs.polish,
-                              summary: prefs.summary, segment_minutes: prefs.segment, previous });
+    await api("/api/start", { language: prefs.language, engine: prefs.engine, crosscheck: prefs.crosscheck,
+                              polish: prefs.polish, summary: prefs.summary, text_provider: prefs.textProvider, previous });
   } catch (e) {
     setStatus(e.message, "error");
     if (e.data && e.data.need_key) openSettings(e.data.need_key);
@@ -378,7 +444,7 @@ function renderRuns(runs) {
       <span class="run-date"></span>
       <button class="icon-btn" data-act="reveal" title="Finder'da göster"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
       <button class="icon-btn" data-act="delete" title="Sil" ${run.active ? "disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
-      </div><div class="chips"></div><div class="segments"></div>`;
+      </div><div class="chips"></div>`;
     el.querySelector(".run-title").textContent = run.title;
     el.querySelector(".run-date").textContent = run.created;
     el.querySelector('[data-act="reveal"]').onclick = () => api("/api/reveal", { path: "sonuclar/" + run.id });
@@ -387,26 +453,18 @@ function renderRuns(runs) {
       await api("/api/run/delete", { run: run.id }).catch(e => setStatus(e.message, "error")); refresh();
     };
     const chips = el.querySelector(".chips");
+    if (run.review) {
+      const c = document.createElement("button");
+      c.className = "chip" + (run.review.flagged ? " warn" : "");
+      c.textContent = run.review.flagged ? `İncele · ${run.review.flagged} yer kontrol edilmeli` : "İncele ✓";
+      c.onclick = () => openReview(run);
+      chips.appendChild(c);
+    }
     for (const f of run.files) {
       const c = document.createElement("button"); c.className = "chip";
       c.textContent = KIND_LABELS[f.kind] || f.name;
       c.onclick = () => showFile(f, `${run.title} · ${c.textContent}`);
       chips.appendChild(c);
-    }
-    if (run.segments.length) {
-      const seg = el.querySelector(".segments");
-      if (openSegments.has(run.id)) seg.classList.add("open");
-      const c = document.createElement("button"); c.className = "chip muted";
-      c.textContent = `${run.segments.length} ses parçası`;
-      c.onclick = () => { seg.classList.toggle("open"); seg.classList.contains("open") ? openSegments.add(run.id) : openSegments.delete(run.id); };
-      chips.appendChild(c);
-      for (const s of run.segments) {
-        const row = document.createElement("div"); row.className = "segment";
-        row.innerHTML = `<span></span><audio controls preload="none"></audio>`;
-        row.querySelector("span").textContent = s.name.replace(/\.m4a$/, "");
-        row.querySelector("audio").src = fileUrl(s.path);
-        seg.appendChild(row);
-      }
     }
     box.appendChild(el);
   }
@@ -428,6 +486,100 @@ $("viewerSave").onclick = async () => {
     if (r && r.error) alert(r.error);
   } else { location.href = fileUrl(viewerFile.path) + "?download=1"; }
 };
+
+// --- İnceleme ---
+let reviewRun = null, reviewData = null, reviewFilter = "all";
+const fmtClock = t => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60;
+                        return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+const escapeHtml = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function openReview(run) {
+  reviewRun = run;
+  reviewData = await fetch(fileUrl(run.review.path), { cache: "no-store" }).then(r => r.json());
+  $("reviewTitle").textContent = run.title;
+  $("reviewAudio").src = run.review.audio ? fileUrl(run.review.audio) : "";
+  setReviewFilter(run.review.flagged ? "flag" : "all");
+  openDialog("review");
+}
+function setReviewFilter(value) {
+  reviewFilter = value;
+  document.querySelectorAll("#reviewFilter button").forEach(b => b.classList.toggle("on", b.dataset.value === value));
+  const flagged = reviewData.items.filter(it => it.marks.length && !it.reviewed).length;
+  document.querySelector('#reviewFilter [data-value="flag"]').textContent = `Kontrol edilecek (${flagged})`;
+  renderReview();
+}
+document.querySelectorAll("#reviewFilter button").forEach(b => b.onclick = () => setReviewFilter(b.dataset.value));
+
+function renderReview() {
+  const list = $("reviewList");
+  list.innerHTML = "";
+  const rows = reviewData.items.map((it, i) => [it, i]).filter(([it]) => reviewFilter === "all" || (it.marks.length && !it.reviewed));
+  if (!rows.length) { list.innerHTML = '<div class="empty">Kontrol edilecek yer kalmadı ✓</div>'; return; }
+  for (const [it, i] of rows) {
+    const flagged = it.marks.length && !it.reviewed;
+    const row = document.createElement("div"); row.className = "seg" + (flagged ? " flag" : ""); row.dataset.index = i;
+    const marks = new Set(it.marks);
+    const html = it.text.split(" ").map((w, k) => marks.has(k) ? `<mark>${escapeHtml(w)}</mark>` : escapeHtml(w)).join(" ");
+    let note = "";
+    if (flagged && it.reason === "mismatch") note = '<div class="seg-note">Diğer motor şöyle duydu: <b></b></div>';
+    else if (flagged) note = '<div class="seg-note">Model işaretli kelimelerden emin değil</div>';
+    row.innerHTML = `<button class="seg-time">${fmtClock(it.start)}</button>
+      <div class="seg-body"><div class="seg-text">${html}</div>${note}</div>
+      ${flagged ? '<div class="seg-actions"><button class="btn" style="height:22px;padding:0 8px;font-size:11px">Doğru ✓</button></div>'
+                : (it.reviewed || it.edited ? '<span class="seg-ok">✓</span>' : "")}`;
+    if (note && it.alt) row.querySelector(".seg-note b").textContent = it.alt;
+    row.querySelector(".seg-time").onclick = () => { const a = $("reviewAudio"); a.currentTime = it.start; a.play(); };
+    const textEl = row.querySelector(".seg-text");
+    textEl.onclick = () => startEdit(textEl, it, i);
+    const ok = row.querySelector(".seg-actions button");
+    if (ok) ok.onclick = () => saveSegment(i, { reviewed: true });
+    list.appendChild(row);
+  }
+}
+// Satıra tıklayınca metin yerine bir metin kutusu açılır: Enter kaydeder, Esc vazgeçer
+function startEdit(textEl, item, index) {
+  const box = document.createElement("textarea");
+  box.className = "seg-edit";
+  box.value = item.text;
+  textEl.replaceWith(box);
+  const fit = () => { box.style.height = "auto"; box.style.height = box.scrollHeight + 2 + "px"; };
+  fit(); box.focus();
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true;
+    const value = box.value.trim();
+    if (save && value && value !== item.text) saveSegment(index, { text: value, reviewed: true });
+    else renderReview();
+  };
+  box.oninput = fit;
+  box.onkeydown = e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); finish(true); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+  };
+  box.onblur = () => finish(true);
+}
+
+async function saveSegment(index, changes) {
+  try {
+    const r = await api("/api/segment", { run: reviewRun.id, index, ...changes });
+    reviewData.items[index] = r.item;
+  } catch (e) { alert(e.message); }
+  setReviewFilter(reviewFilter);
+  refresh();
+}
+$("reviewAudio").addEventListener("timeupdate", () => {
+  const t = $("reviewAudio").currentTime;
+  document.querySelectorAll("#reviewList .seg").forEach(r => {
+    const it = reviewData.items[r.dataset.index];
+    r.classList.toggle("playing", t >= it.start && t < it.end);
+  });
+});
+$("reviewCopy").onclick = async () => {
+  await navigator.clipboard.writeText(reviewData.items.map(it => it.text).join("\n"));
+  $("reviewCopy").textContent = "Kopyalandı ✓"; setTimeout(() => $("reviewCopy").textContent = "Kopyala", 1400);
+};
+new MutationObserver(() => { if (!$("review").classList.contains("open")) $("reviewAudio").pause(); })
+  .observe($("review"), { attributes: true, attributeFilter: ["class"] });
 
 // --- Ayarlar ---
 async function openSettings(focusProvider) {
@@ -454,6 +606,12 @@ async function openSettings(focusProvider) {
       await api("/api/settings", { [p]: "" }); await refresh(); openSettings();
     };
   });
+  document.querySelectorAll("#localModel button").forEach(b => {
+    b.classList.toggle("on", b.dataset.value === keys.local_model);
+    b.onclick = async () => { await api("/api/settings", { local_model: b.dataset.value }); openSettings(); };
+  });
+  $("glossary").value = (keys.glossary || []).join("\n");
+  $("glossary").onchange = () => api("/api/settings", { glossary: $("glossary").value }).catch(e => alert(e.message));
   openDialog("settings");
   if (focusProvider) setTimeout(() => document.querySelector(`.key-row[data-provider="${focusProvider}"] input`).focus(), 50);
 }
@@ -477,7 +635,9 @@ function render(s) {
   $("pick").disabled = running;
   $("clearInput").style.display = s.input_name && !running ? "" : "none";
 
-  for (const id of ["language", "polish", "summary"]) $(id).disabled = running;
+  for (const id of ["language", "polish", "summary", "crosscheck"]) $(id).disabled = running;
+  document.querySelectorAll("#textProvider button").forEach(b => b.disabled = running);
+  renderTextProvider();
   document.querySelectorAll("#engine button").forEach(b => b.disabled = running || (b.dataset.value === "local" && !s.local_available));
   $("start").disabled = running || !s.input_name;
   $("start").style.display = running ? "none" : "";

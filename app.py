@@ -3,6 +3,7 @@
 Masaüstü uygulaması bunu desktop.py üzerinden kendi penceresinde açar.
 Tarayıcıda denemek için:  python app.py   →  http://127.0.0.1:5050
 """
+import json
 import os
 import platform
 import shutil
@@ -21,15 +22,19 @@ WORKSPACE = os.path.join(BASE_DIR, "workspace")
 INPUT_DIR = os.path.join(WORKSPACE, "girdi")
 RESULTS_DIR = os.path.join(WORKSPACE, "sonuclar")
 ENV_PATH = os.path.join(BASE_DIR, ".env")
+SETTINGS_PATH = os.path.join(BASE_DIR, "ayarlar.json")
 HOST, PORT = "127.0.0.1", 5050
 
 LANGUAGES = [
-    ("", "Otomatik"), ("tr", "Türkçe"), ("en", "English"), ("de", "Deutsch"), ("fr", "Français"),
-    ("es", "Español"), ("it", "Italiano"), ("ar", "العربية"), ("ru", "Русский"),
+    ("", "Otomatik"), ("tr+en", "Türkçe + English"), ("tr", "Türkçe"), ("en", "English"),
+    ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"), ("it", "Italiano"),
+    ("ar", "العربية"), ("ru", "Русский"),
 ]
 KEY_NAMES = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
 KEY_PREFIXES = {"openai": "sk-", "anthropic": "sk-ant-"}
+# Sonuç klasöründeki dosya türleri (dosya adının son "-" sonrası kısmı)
 KIND_ORDER = {"ozet": 0, "duzenlenmis": 1, "transkript": 2}
+HIDDEN_KINDS = {"segmentler", "kayit"}
 
 load_dotenv(ENV_PATH)
 app = Flask(__name__)
@@ -71,6 +76,25 @@ def update(**changes):
         print(changes["message"], flush=True)
 
 
+# --- Ayarlar ve anahtarlar ----------------------------------------------------
+
+def load_settings():
+    settings = {"glossary": [], "local_model": "accurate"}
+    try:
+        with open(SETTINGS_PATH, encoding="utf-8") as f:
+            settings.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+    return settings
+
+
+def save_settings(changes):
+    settings = load_settings()
+    settings.update(changes)
+    with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
+        json.dump(settings, f, ensure_ascii=False, indent=2)
+
+
 def get_key(provider):
     return os.getenv(KEY_NAMES[provider], "").strip()
 
@@ -97,6 +121,8 @@ def save_env(values):
     os.chmod(ENV_PATH, 0o600)
 
 
+# --- Sonuçlar -----------------------------------------------------------------
+
 def safe_workspace_path(rel_path):
     root = os.path.realpath(WORKSPACE)
     full = os.path.realpath(os.path.join(WORKSPACE, rel_path or ""))
@@ -105,10 +131,31 @@ def safe_workspace_path(rel_path):
     return full
 
 
-def file_entry(path):
-    name = os.path.basename(path)
-    return {"name": name, "path": os.path.relpath(path, WORKSPACE),
-            "kind": name.rsplit(".", 1)[0].rsplit("-", 1)[-1], "size": os.path.getsize(path)}
+def run_dir_for(run_id):
+    """Bir sonucun klasörünü döndürür; yalnızca sonuclar/ altındaki doğrudan klasörlere izin verir."""
+    target = safe_workspace_path(os.path.join("sonuclar", run_id or ""))
+    if os.path.dirname(target) != os.path.realpath(RESULTS_DIR):
+        abort(400)
+    return target
+
+
+def file_kind(name):
+    return name.rsplit(".", 1)[0].rsplit("-", 1)[-1]
+
+
+def find_file(run_dir, kind):
+    for name in os.listdir(run_dir):
+        if file_kind(name) == kind:
+            return os.path.join(run_dir, name)
+    return None
+
+
+def read_segments(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
 
 
 def list_runs():
@@ -120,43 +167,82 @@ def list_runs():
         run_dir = os.path.join(RESULTS_DIR, run_id)
         if not os.path.isdir(run_dir):
             continue
-        files = [file_entry(os.path.join(run_dir, n)) for n in os.listdir(run_dir)
-                 if os.path.isfile(os.path.join(run_dir, n)) and not n.startswith(".")]
+        files, segments_path, audio_path = [], None, None
+        for name in os.listdir(run_dir):
+            path = os.path.join(run_dir, name)
+            if not os.path.isfile(path) or name.startswith("."):
+                continue
+            kind = file_kind(name)
+            if kind == "segmentler":
+                segments_path = path
+            elif kind == "kayit":
+                audio_path = path
+            if kind not in HIDDEN_KINDS:
+                files.append({"name": name, "path": os.path.relpath(path, WORKSPACE), "kind": kind})
         files.sort(key=lambda f: KIND_ORDER.get(f["kind"], 9))
-        seg_dir = os.path.join(run_dir, "parcalar")
-        segments = [file_entry(os.path.join(seg_dir, n)) for n in sorted(os.listdir(seg_dir))] \
-            if os.path.isdir(seg_dir) else []
+        review = None
+        data = read_segments(segments_path) if segments_path else None
+        if data:
+            items = data.get("items", [])
+            review = {
+                "path": os.path.relpath(segments_path, WORKSPACE),
+                "audio": os.path.relpath(audio_path, WORKSPACE) if audio_path else None,
+                "total": len(items),
+                "flagged": sum(1 for it in items if it.get("marks") and not it.get("reviewed")),
+            }
         parts = run_id.split("_", 2)
         try:
             created = datetime.strptime(f"{parts[0]}_{parts[1]}", "%Y-%m-%d_%H-%M-%S").strftime("%d.%m.%Y %H:%M")
         except (ValueError, IndexError):
             created = ""
         runs.append({"id": run_id, "title": parts[2] if len(parts) == 3 else run_id, "created": created,
-                     "files": files, "segments": segments,
+                     "files": files, "review": review,
                      "active": state["status"] == "running" and run_id == state["current_run"]})
     return runs
+
+
+def fmt_time(seconds):
+    s = int(seconds)
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def write_outputs(run_dir, stem, data):
+    """segmentler.json ve ondan üretilen, zaman işaretli düz metin transkripti yazar."""
+    with open(os.path.join(run_dir, f"{stem}-segmentler.json"), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(run_dir, f"{stem}-transkript.txt"), "w", encoding="utf-8") as f:
+        for item in data["items"]:
+            f.write(f"[{fmt_time(item['start'])}] {item['text']}\n")
 
 
 # --- İş akışı ---------------------------------------------------------------
 
 def run_job(input_path, options):
-    """Seçilen dosyayı böler, metne çevirir ve istenirse Claude ile düzenler/özetler."""
+    """Kaydı sessizliklerden böler, metne çevirir ve istenirse Claude ile düzenler/özetler."""
     stop_event.clear()
-    engine, language = options["engine"], options["language"] or None
+    engine, crosscheck = options["engine"], options["crosscheck"]
     polish, summary = options["polish"], options["summary"]
+    text_provider = options["text_provider"]
+    text_label = "Claude" if text_provider == "anthropic" else "OpenAI"
+    langs = core.language_options(options["language"])
+    settings = load_settings()
+    glossary = settings.get("glossary", [])
+    keywords = core.clean_keywords(glossary)
+    local_model = settings.get("local_model", "accurate")
 
     stem = os.path.splitext(os.path.basename(input_path))[0]
     run_id = f"{datetime.now():%Y-%m-%d_%H-%M-%S}_{stem}"
     run_dir = os.path.join(RESULTS_DIR, run_id)
-    os.makedirs(run_dir, exist_ok=True)
+    tmp_dir = os.path.join(run_dir, ".parcalar")
+    os.makedirs(tmp_dir, exist_ok=True)
     update(current_run=run_id)
 
     # Aşamaların toplam ilerlemedeki payları
-    weights = {"split": 0.06, "transcribe": 0.94, "polish": 0.0, "summary": 0.0}
+    weights = {"prepare": 0.06, "transcribe": 0.94, "polish": 0.0, "summary": 0.0}
     if polish:
-        weights.update(transcribe=weights["transcribe"] - 0.3, polish=0.3)
+        weights.update(transcribe=weights["transcribe"] - 0.25, polish=0.25)
     if summary:
-        weights.update(transcribe=weights["transcribe"] - 0.08, summary=0.08)
+        weights.update(transcribe=weights["transcribe"] - 0.06, summary=0.06)
     done = [0.0]
 
     def progress(stage, fraction, message):
@@ -165,66 +251,98 @@ def run_job(input_path, options):
     def finish(stage):
         done[0] += weights[stage]
 
+    engine_label = {"openai": "OpenAI", "local": "yerel motor"}[engine]
+    data = {"engine": engine, "crosscheck": crosscheck, "language": options["language"], "items": []}
     try:
         import anthropic
         import openai
 
-        openai_client = openai.OpenAI(api_key=get_key("openai")) if engine == "openai" else None
-        claude_client = anthropic.Anthropic(api_key=get_key("anthropic")) if (polish or summary) else None
+        needs_openai = engine == "openai" or ((polish or summary) and text_provider == "openai")
+        openai_client = openai.OpenAI(api_key=get_key("openai")) if needs_openai else None
+        if polish or summary:
+            text_client = openai_client if text_provider == "openai" else anthropic.Anthropic(api_key=get_key("anthropic"))
 
-        progress("split", 0, "Ses parçalara bölünüyor…")
-        segments = core.split_audio(
-            input_path, os.path.join(run_dir, "parcalar"), segment_seconds=int(options["segment_minutes"] * 60),
-            on_progress=lambda i, n: progress("split", i / n, f"Parça {i}/{n} hazırlandı"),
-            should_stop=stop_event.is_set)
-        finish("split")
+        progress("prepare", 0, "Kayıt inceleniyor (konuşma araları bulunuyor)…")
+        stream = core.pick_audio_stream(input_path)
+        duration = core.get_duration(input_path)
+        chunks = core.plan_chunks(duration, core.detect_silences(input_path, stream))
+        progress("prepare", 0.5, "Dinleme kopyası hazırlanıyor…")
+        core.export_playback(input_path, stream, os.path.join(run_dir, f"{stem}-kayit.m4a"))
+        finish("prepare")
 
-        texts = []
-        with open(os.path.join(run_dir, f"{stem}-transkript.txt"), "w", encoding="utf-8") as out:
-            for i, seg in enumerate(segments, start=1):
-                if stop_event.is_set():
-                    break
-                note = " · ilk kullanımda model indirilir" if engine == "local" and i == 1 else ""
-                progress("transcribe", (i - 1) / len(segments), f"Metne çevriliyor: bölüm {i}/{len(segments)}{note}")
-                text = core.transcribe_file(seg, engine, language, openai_client)
-                texts.append(text)
-                out.write(text + "\n\n")
-                out.flush()
+        previous = ""
+        for i, (start, end) in enumerate(chunks, start=1):
+            if stop_event.is_set():
+                break
+            note = " · ilk kullanımda model indirilir" if (engine == "local" or crosscheck) and i == 1 else ""
+            check = " + çift kontrol" if crosscheck else ""
+            progress("transcribe", (i - 1) / len(chunks),
+                     f"Metne çevriliyor ({engine_label}{check}): {fmt_time(start)} / {fmt_time(duration)}{note}")
+            chunk_path = os.path.join(tmp_dir, f"{i:04d}.flac")
+            core.export_chunk(input_path, stream, start, end, chunk_path)
+
+            if engine == "local":
+                for s in core.transcribe_local(chunk_path, langs["local"], glossary, previous, local_model):
+                    data["items"].append({"start": start + s["start"], "end": start + s["end"], "text": s["text"],
+                                          "marks": s["marks"], "reason": "low" if s["marks"] else None})
+            else:
+                text = core.transcribe_openai(openai_client, chunk_path, langs["openai"], keywords, previous)
+                item = {"start": start, "end": end, "text": text, "marks": [], "reason": None}
+                if crosscheck and text:
+                    other = " ".join(s["text"] for s in
+                                     core.transcribe_local(chunk_path, langs["local"], glossary, previous, local_model))
+                    item["alt"] = other
+                    item["marks"] = core.differing_words(text, other)
+                    item["reason"] = "mismatch" if item["marks"] else None
+                if text:
+                    data["items"].append(item)
+            previous = " ".join(it["text"] for it in data["items"][-3:])
+            write_outputs(run_dir, stem, data)
+            os.remove(chunk_path)
         finish("transcribe")
 
-        if polish and texts and not stop_event.is_set():
-            polished = []
+        if polish and data["items"] and not stop_event.is_set():
+            # ~8 dakikalık bloklar halinde düzenlenir; her bloğun başına zaman işareti konur
+            blocks, current = [], []
+            for item in data["items"]:
+                if current and item["start"] - current[0]["start"] > 480:
+                    blocks.append(current)
+                    current = []
+                current.append(item)
+            blocks.append(current)
             with open(os.path.join(run_dir, f"{stem}-duzenlenmis.txt"), "w", encoding="utf-8") as out:
-                for i, text in enumerate(texts, start=1):
+                for i, block in enumerate(blocks, start=1):
                     if stop_event.is_set():
                         break
-                    progress("polish", (i - 1) / len(texts), f"Claude metni düzenliyor: bölüm {i}/{len(texts)}")
-                    fixed = core.polish_text(claude_client, text)
-                    polished.append(fixed)
-                    out.write(fixed + "\n\n")
+                    progress("polish", (i - 1) / len(blocks), f"{text_label} metni düzenliyor: bölüm {i}/{len(blocks)}")
+                    raw = f"[{fmt_time(block[0]['start'])}]\n" + " ".join(it["text"] for it in block)
+                    out.write(core.polish_text(text_provider, text_client, raw, glossary) + "\n\n")
                     out.flush()
-            if len(polished) == len(texts):
-                texts = polished
             finish("polish")
 
-        if summary and texts and not stop_event.is_set():
-            progress("summary", 0, "Claude özet çıkarıyor…")
-            summary_text = core.summarize_text(claude_client, "\n\n".join(texts))
+        if summary and data["items"] and not stop_event.is_set():
+            progress("summary", 0, f"{text_label} özet çıkarıyor…")
+            source = os.path.join(run_dir, f"{stem}-duzenlenmis.txt")
+            text = open(source, encoding="utf-8").read() if os.path.exists(source) else \
+                "\n".join(f"[{fmt_time(it['start'])}] {it['text']}" for it in data["items"])
             with open(os.path.join(run_dir, f"{stem}-ozet.md"), "w", encoding="utf-8") as out:
-                out.write(summary_text + "\n")
+                out.write(core.summarize_text(text_provider, text_client, text) + "\n")
             finish("summary")
 
         if stop_event.is_set():
             update(status="stopped", message="Durduruldu. O ana kadar yapılanlar kaydedildi.")
         else:
-            update(status="done", progress=100, message="Tamamlandı.")
+            flagged = sum(1 for it in data["items"] if it["marks"])
+            update(status="done", progress=100,
+                   message=f"Tamamlandı · {flagged} yer kontrol edilmeli" if flagged else "Tamamlandı.")
     except Exception as exc:
         update(status="error", **describe_error(exc))
-        # Hata yüzünden boş kalan çıktı dosyalarını bırakma
         for name in os.listdir(run_dir):
             path = os.path.join(run_dir, name)
             if os.path.isfile(path) and os.path.getsize(path) == 0:
                 os.remove(path)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def describe_error(exc):
@@ -239,6 +357,8 @@ def describe_error(exc):
         return {"message": "Servis şu an yoğun ya da hesabınızın kotası doldu. Biraz sonra tekrar deneyin."}
     if isinstance(exc, (openai.APIConnectionError, anthropic.APIConnectionError)):
         return {"message": "İnternet bağlantısı kurulamadı."}
+    if isinstance(exc, openai.BadRequestError):
+        return {"message": f"OpenAI isteği reddetti: {exc.message}"}
     return {"message": f"Hata: {exc}"}
 
 
@@ -306,31 +426,32 @@ def api_start():
         return jsonify(error="Önce bir ses dosyası seçin."), 400
 
     engine = data.get("engine", "openai")
+    crosscheck = bool(data.get("crosscheck")) and engine == "openai"
     if engine not in ("openai", "local"):
         return jsonify(error="Geçersiz motor."), 400
-    if engine == "local" and not core.local_engine_available():
+    if (engine == "local" or crosscheck) and not core.local_engine_available():
         return jsonify(error="Yerel motor bu bilgisayarda kurulu değil."), 400
     if engine == "openai" and not get_key("openai"):
-        return jsonify(error="OpenAI anahtarı yok. Ayarlar'dan ekleyin ya da Yerel motoru seçin.",
+        return jsonify(error="OpenAI anahtarı yok. Ayarlar'dan ekleyin ya da 'Bu Mac'te' motorunu seçin.",
                        need_key="openai"), 400
     polish, summary = bool(data.get("polish")), bool(data.get("summary"))
-    if (polish or summary) and not get_key("anthropic"):
-        return jsonify(error="Claude seçenekleri için Claude anahtarı gerekli. Ayarlar'dan ekleyin.",
-                       need_key="anthropic"), 400
+    text_provider = data.get("text_provider", "anthropic")
+    if text_provider not in core.TEXT_PROVIDERS:
+        return jsonify(error="Geçersiz metin işleme seçimi."), 400
+    if (polish or summary) and not get_key(text_provider):
+        label = "Claude" if text_provider == "anthropic" else "OpenAI"
+        return jsonify(error=f"Düzeltme ve özet için {label} anahtarı gerekli. Ayarlar'dan ekleyin.",
+                       need_key=text_provider), 400
     language = data.get("language", "")
     if language not in {code for code, _ in LANGUAGES}:
         return jsonify(error="Geçersiz dil."), 400
-    try:
-        minutes = min(max(float(data.get("segment_minutes", 8)), 1), 20)
-    except (TypeError, ValueError):
-        minutes = 8
 
     if data.get("previous") == "delete":
         shutil.rmtree(RESULTS_DIR, ignore_errors=True)
 
     update(status="running", progress=0, message="Başlatılıyor…", invalid_key=None)
-    options = {"engine": engine, "language": language, "polish": polish, "summary": summary,
-               "segment_minutes": minutes}
+    options = {"engine": engine, "crosscheck": crosscheck, "language": language,
+               "polish": polish, "summary": summary, "text_provider": text_provider}
     threading.Thread(target=run_job, args=(os.path.join(INPUT_DIR, state["input_name"]), options),
                      daemon=True).start()
     return jsonify(ok=True)
@@ -339,7 +460,7 @@ def api_start():
 @app.post("/api/stop")
 def api_stop():
     stop_event.set()
-    update(message="Durduruluyor… (sürmekte olan bölüm bitince duracak)")
+    update(message="Durduruluyor… (sürmekte olan parça bitince duracak)")
     return jsonify(ok=True)
 
 
@@ -348,18 +469,43 @@ def api_run_delete():
     run_id = (request.get_json(silent=True) or {}).get("run", "")
     if not run_id or (state["status"] == "running" and run_id == state["current_run"]):
         return jsonify(error="Bu sonuç silinemez."), 409
-    target = safe_workspace_path(os.path.join("sonuclar", run_id))
-    # Yalnızca sonuclar/ klasörünün doğrudan alt klasörü silinebilir
-    if os.path.dirname(target) != os.path.realpath(RESULTS_DIR):
-        return jsonify(error="Geçersiz sonuç."), 400
+    target = run_dir_for(run_id)
     if os.path.isdir(target):
         shutil.rmtree(target)
     return jsonify(ok=True)
 
 
+@app.post("/api/segment")
+def api_segment():
+    """İnceleme ekranından bir satırı düzeltir ya da 'kontrol edildi' olarak işaretler."""
+    data = request.get_json(silent=True) or {}
+    run_dir = run_dir_for(data.get("run"))
+    if state["status"] == "running" and data.get("run") == state["current_run"]:
+        return jsonify(error="Çeviri bitince düzenleyebilirsiniz."), 409
+    path = find_file(run_dir, "segmentler")
+    segments = read_segments(path) if path else None
+    index = data.get("index")
+    if not segments or not isinstance(index, int) or not 0 <= index < len(segments["items"]):
+        return jsonify(error="Satır bulunamadı."), 404
+    item = segments["items"][index]
+    if isinstance(data.get("text"), str):
+        new_text = " ".join(data["text"].split())
+        if new_text != item["text"]:
+            item["text"] = new_text
+            item["edited"] = True
+            item["marks"] = []
+    if "reviewed" in data:
+        item["reviewed"] = bool(data["reviewed"])
+    stem = os.path.basename(path).rsplit("-segmentler.json", 1)[0]
+    write_outputs(run_dir, stem, segments)
+    return jsonify(ok=True, item=item)
+
+
 @app.get("/api/settings")
 def api_settings_get():
-    return jsonify({p: (mask(get_key(p)) if get_key(p) else None) for p in KEY_NAMES})
+    settings = load_settings()
+    return jsonify({**{p: (mask(get_key(p)) if get_key(p) else None) for p in KEY_NAMES},
+                    "glossary": settings["glossary"], "local_model": settings["local_model"]})
 
 
 @app.post("/api/settings")
@@ -377,6 +523,13 @@ def api_settings_set():
     if changes:
         save_env(changes)
         update(invalid_key=None)
+    other = {}
+    if isinstance(data.get("glossary"), str):
+        other["glossary"] = [ln.strip() for ln in data["glossary"].splitlines() if ln.strip()][:100]
+    if data.get("local_model") in core.LOCAL_MODELS:
+        other["local_model"] = data["local_model"]
+    if other:
+        save_settings(other)
     return jsonify(ok=True)
 
 
