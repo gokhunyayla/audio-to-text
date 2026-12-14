@@ -97,44 +97,37 @@ cp .env-example .env
 OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-## 🖥️ Arayüz ile Kullanım (önerilen)
+## 🍎 Masaüstü Uygulaması (önerilen)
 
-Komut satırıyla uğraşmadan her şeyi tarayıcıdan yönetebilirsiniz:
+Audio to Text, kendi penceresinde açılan bir Mac uygulaması olarak kurulabilir (tarayıcı kullanmaz).
 
-```bash
-python app.py
-```
-
-Tarayıcıda `http://127.0.0.1:5050` otomatik açılır. Ardından:
-
-1. **Ses dosyası seç…** butonuyla dosyanızı seçin (ya da sürükleyip bırakın). Süre ve tahmini maliyet gösterilir.
-2. **Ses dilini** seçin (Türkçe, English, Deutsch… ya da *Otomatik algıla*) ve isterseniz parça süresini değiştirin.
-3. **Başlat**'a basın. İlerleme çubuğu bölme ve metne çevirme aşamalarını gösterir; **Durdur** ile yarıda kesebilirsiniz.
-4. **Çıktılar** bölümünde transkripti sayfada **görüntüleyip kopyalayabilir**, dosyaları **indirebilir**, parçaları **dinleyebilir** ya da **Finder'da** açabilirsiniz.
-5. **Temizle ve baştan başla** seçili dosyayı, parçaları ve transkripti silip arayüzü sıfırlar.
-
-API anahtarı `.env` dosyasında yoksa arayüz sizden ister ve yalnızca bu bilgisayardaki `.env` dosyasına kaydeder.
-Tüm dosyalar proje içindeki `workspace/` klasöründe tutulur (`girdi/`, `parcalar/` ve `<dosya-adı>-transkript.txt`).
-
-## 🍎 Mac Uygulaması
-
-Arayüzü Dock'tan ya da Launchpad'den tıklayarak açmak için uygulamayı bir kez kurun:
+### Kurulum
 
 ```bash
+pip install -r requirements.txt
 ./macos/build_app.sh
 ```
 
-Bu komut `/Applications/Audio to Text.app` uygulamasını oluşturur. Uygulamayı açtığınızda:
+Bu komut `/Applications/Audio to Text.app` uygulamasını oluşturur. Launchpad, Spotlight ya da Dock'tan açabilirsiniz.
+Kurmadan denemek için: `python desktop.py`
 
-- Arka planda `app.py` başlar ve arayüz varsayılan tarayıcınızda açılır.
-- Dock simgesi açık kaldıkça uygulama çalışır; Dock simgesine tekrar tıklamak arayüzü yeniden açar.
-- Uygulamadan çıkınca (**⌘Q** ya da Dock'ta sağ tık → Çık) arka plandaki sunucu da kapanır.
+### Kullanım
 
-Notlar:
-- Uygulama bu klasördeki kodu çalıştırır; projeyi taşırsanız betiği yeniden çalıştırın.
-- Kurulum sırasında kullanılan Python sabitlenir. Farklı bir Python için: `PYTHON=/yol/python3 ./macos/build_app.sh`
-- Başka bir klasöre kurmak için: `DEST=~/Applications ./macos/build_app.sh`
-- Açılmazsa günlük dosyasına bakın: `~/Library/Logs/AudioToText.log`
+1. **Ses dosyası seç…** butonu macOS dosya seçme penceresini açar (dosyayı pencereye sürükleyip de bırakabilirsiniz). Süre ve tahmini maliyet gösterilir.
+2. **Ses dilini** seçin (Türkçe, English, Deutsch… ya da *Otomatik algıla*) ve isterseniz parça süresini değiştirin.
+3. **Başlat**'a basın. İlerleme çubuğu bölme ve metne çevirme aşamalarını gösterir; **Durdur** ile yarıda kesebilirsiniz.
+4. **Çıktılar** bölümünde transkripti pencerede **görüntüleyip kopyalayabilir**, **Kaydet…** ile istediğiniz yere kaydedebilir, parçaları **dinleyebilir** ya da **Finder'da** açabilirsiniz.
+5. **Temizle ve baştan başla** seçili dosyayı, parçaları ve transkripti silip sıfırlar.
+
+Pencereyi kapatınca ya da **⌘Q** ile uygulama tamamen kapanır.
+
+### Notlar
+- API anahtarı `.env` dosyasında yoksa uygulama sizden ister ve yalnızca bu bilgisayardaki `.env` dosyasına kaydeder.
+- Tüm dosyalar proje içindeki `workspace/` klasöründe tutulur (`girdi/`, `parcalar/` ve `<dosya-adı>-transkript.txt`).
+- Uygulama bu klasördeki kodu çalıştırır; projeyi taşırsanız ya da Python'u değiştirirseniz `./macos/build_app.sh`'yi yeniden çalıştırın.
+- Farklı bir Python için: `PYTHON=/yol/python3 ./macos/build_app.sh` · başka bir klasöre: `DEST=~/Applications ./macos/build_app.sh`
+- Açılmazsa: `~/Library/Logs/AudioToText.log`
+- Mac dışında ya da tarayıcıda kullanmak isterseniz: `python app.py` (arayüz `http://127.0.0.1:5050` adresinde açılır).
 
 ## 📖 Kullanım Kılavuzu (komut satırı)
 

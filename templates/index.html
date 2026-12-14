@@ -131,6 +131,10 @@
 <script>
 const $ = id => document.getElementById(id);
 let current = {};
+// Masaüstü uygulamasında (desktop.py) yerel dosya pencereleri kullanılır
+const isDesktop = new URLSearchParams(location.search).has("desktop");
+const desktopApi = () => window.pywebview && window.pywebview.api;
+if (isDesktop) document.querySelectorAll("h1, .sub").forEach(el => el.remove());
 let previewPath = null;
 let lastFilesSignature = null;
 
@@ -238,8 +242,17 @@ function renderFiles(files) {
       };
       li.appendChild(play);
     }
-    const dl = document.createElement("a"); dl.href = url + "?download=1";
-    dl.innerHTML = '<button class="small">İndir</button>'; li.appendChild(dl);
+    if (isDesktop) {
+      const save = document.createElement("button"); save.className = "small"; save.textContent = "Kaydet…";
+      save.onclick = async () => {
+        const r = await desktopApi().save_file(f.path);
+        if (r && r.error) setStatus(r.error, "error");
+      };
+      li.appendChild(save);
+    } else {
+      const dl = document.createElement("a"); dl.href = url + "?download=1";
+      dl.innerHTML = '<button class="small">İndir</button>'; li.appendChild(dl);
+    }
     const rv = document.createElement("button"); rv.className = "small"; rv.textContent = "Finder";
     rv.title = "Finder'da göster"; rv.onclick = () => api("/api/reveal", { path: f.path });
     li.appendChild(rv);
@@ -262,7 +275,16 @@ async function refresh() {
   catch { setStatus("Sunucuya ulaşılamıyor. app.py çalışıyor mu?", "error"); }
 }
 
-$("pick").onclick = () => $("fileInput").click();
+$("pick").onclick = async () => {
+  if (isDesktop && desktopApi()) {
+    setStatus("Dosya hazırlanıyor…");
+    const r = await desktopApi().pick_audio();
+    if (r && r.error) setStatus(r.error, "error");
+    refresh();
+  } else {
+    $("fileInput").click();
+  }
+};
 $("fileInput").onchange = e => { upload(e.target.files[0]); e.target.value = ""; };
 const drop = $("drop");
 drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };

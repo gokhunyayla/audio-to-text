@@ -175,31 +175,42 @@ def api_state():
     return jsonify(snapshot)
 
 
-@app.post("/api/upload")
-def api_upload():
+def set_input(original_name, save_to):
+    """Yeni girdi dosyasını workspace/girdi altına koyar. Hata varsa mesaj döndürür.
+
+    save_to(hedef_yol) dosyayı hedefe yazan fonksiyondur (yükleme ya da kopyalama).
+    """
     if state["status"] == "running":
-        return jsonify(error="Bir işlem sürüyor, önce durdurun."), 409
-    uploaded = request.files.get("audio")
-    if not uploaded or not uploaded.filename:
-        return jsonify(error="Dosya seçilmedi."), 400
-    name = secure_filename(uploaded.filename) or "ses.m4a"
+        return "Bir işlem sürüyor, önce durdurun."
+    name = secure_filename(original_name) or "ses.m4a"
     if not name.lower().endswith(core.SUPPORTED_EXTENSIONS):
-        return jsonify(error="Desteklenmeyen dosya türü."), 400
+        return "Desteklenmeyen dosya türü."
 
     shutil.rmtree(INPUT_DIR, ignore_errors=True)
     os.makedirs(INPUT_DIR, exist_ok=True)
     path = os.path.join(INPUT_DIR, name)
-    uploaded.save(path)
+    save_to(path)
 
     try:
         duration = core.get_duration(path)
     except Exception as exc:
         os.remove(path)
-        return jsonify(error=f"Ses dosyası okunamadı: {exc}"), 400
+        return f"Ses dosyası okunamadı: {exc}"
 
     with lock:
         state.update(status="ready", input_name=name, duration=duration, phase="",
                      current=0, total=0, message="Dosya hazır. Dili seçip Başlat'a basın.")
+    return None
+
+
+@app.post("/api/upload")
+def api_upload():
+    uploaded = request.files.get("audio")
+    if not uploaded or not uploaded.filename:
+        return jsonify(error="Dosya seçilmedi."), 400
+    error = set_input(uploaded.filename, uploaded.save)
+    if error:
+        return jsonify(error=error), 400
     return jsonify(ok=True)
 
 

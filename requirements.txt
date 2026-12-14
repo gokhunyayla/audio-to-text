@@ -3,3 +3,4 @@ ffmpeg-python>=0.2.0
 python-dotenv>=1.0.0
 openai>=1.0.0
 flask>=3.0.0
+pywebview>=5.0
