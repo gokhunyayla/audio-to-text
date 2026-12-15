@@ -150,6 +150,7 @@ Kararlar, rakamlar, tarihler ve isimler gibi kritik yerleri İncele ekranından 
 - **Mikrofon** sizin sesinizi "Ben", **Bilgisayar sesi** görüşmedeki karşı tarafı (Zoom, Teams, video…) "Karşı taraf" olarak yazar; iki kaynak ayrı dinlendiği için kimin konuştuğu kendiliğinden ayrılır.
 - OpenAI `gpt-live-transcribe` kullanılır (OpenAI anahtarı gerekir). Ücret kaynak başına dakikası ≈ $0.017; sessiz anlar gönderilmez.
 - Dil ve **İsimler ve terimler** listesi canlı modda da kullanılır.
+- **Canlı çeviri**: "Çeviri" satırından bir dil seçin; kim hangi dilde konuşursa konuşsun her paragrafın altında o dile çevirisi görünür (zaten o dilde olan paragraflar tekrar çevrilmez). Çeviriyi **OpenAI** (GPT-6.2 Sol) ya da **Claude** (Claude Opus 5.5) yapar; cümle bitince genelde 1–4 saniye içinde gelir. Çeviriler canlı metin dosyasına da yazılır.
 - İlk kullanımda macOS **Mikrofon** ve **Ekran ve Sistem Sesi Kaydı** izinlerini ister. Reddedilirse uygulama Sistem Ayarları'nı açan bir düğme gösterir.
 - Görüşme bitince **Doğru metni çıkar**: kayıt dosya akışına aktarılır; çift kontrol ve İncele ekranıyla kesin metni çıkarırsınız. Canlı metin anlık takip içindir.
 - Canlı oturumlar `workspace/canli/<tarih>/` altında saklanır (canlı metin + kayıt).

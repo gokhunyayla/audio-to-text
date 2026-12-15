@@ -301,3 +301,49 @@ def polish_text(provider, client, text, glossary=None):
 def summarize_text(provider, client, text):
     """Tam transkriptten Markdown özet üretir (Claude ya da OpenAI)."""
     return _ask(provider, client, SUMMARY_SYSTEM, text, effort="high")
+
+
+# --- Canlı çeviri --------------------------------------------------------------
+
+OPENAI_TRANSLATE_MODEL = "gpt-6.2-sol"   # hızlı ve isabetli; canlı çeviri için düşük düşünme seviyesiyle
+
+LANGUAGE_NAMES = {"tr": "Türkçe", "en": "İngilizce", "de": "Almanca", "fr": "Fransızca", "es": "İspanyolca",
+                  "it": "İtalyanca", "ar": "Arapça", "ru": "Rusça"}
+
+TRANSLATE_SYSTEM = """Canlı bir görüşmenin simultane çevirmenisin. Sana bir konuşmacının az önce söylediği bir paragraf verilecek; onu {target} diline çevir.
+
+Kurallar:
+- Anlamı birebir koru. Ekleme, yorum ya da özet yapma; eksik ya da yarım kalmış ifadeyi tamamlama.
+- İsimleri, rakamları, tarihleri, ürün adlarını ve kısaltmaları aynen aktar.
+- Doğal ve akıcı bir konuşma dili kullan; "eee", "uh" gibi dolgu seslerini atabilirsin.
+- Önceki konuşma yalnızca bağlam içindir; onu çevirme.
+- Paragraf zaten tamamen {target} ise yalnızca = işaretini yaz.
+
+Yalnızca çeviriyi yaz."""
+
+
+def translate_text(provider, client, text, target, context="", glossary=None):
+    """Bir paragrafı hedef dile çevirir. Metin zaten o dildeyse None döner."""
+    target_name = LANGUAGE_NAMES.get(target, target)
+    system = TRANSLATE_SYSTEM.format(target=target_name)
+    if glossary:
+        system += "\n\nBu görüşmede geçebilecek isim ve terimlerin doğru yazılışları:\n" + "\n".join(f"- {g}" for g in glossary)
+    prompt = (f"<onceki_konusma>\n{context}\n</onceki_konusma>\n\n" if context else "") + f"<cevrilecek>\n{text}\n</cevrilecek>"
+    if provider == "openai":
+        response = client.responses.create(
+            model=OPENAI_TRANSLATE_MODEL, instructions=system, input=prompt,
+            reasoning={"effort": "low"}, max_output_tokens=4000,
+        )
+        result = (response.output_text or "").strip()
+    else:
+        message = client.beta.messages.create(
+            model=CLAUDE_MODEL, max_tokens=4000,
+            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            output_config={"effort": "low"},
+            system=system, messages=[{"role": "user", "content": prompt}],
+        )
+        if message.stop_reason == "refusal":
+            raise RuntimeError("Claude bu metni çevirmeyi reddetti.")
+        result = "".join(b.text for b in message.content if b.type == "text").strip()
+    same = re.sub(r"[\W_]+", "", result.lower()) == re.sub(r"[\W_]+", "", text.lower())
+    return None if result in ("", "=") or same else result

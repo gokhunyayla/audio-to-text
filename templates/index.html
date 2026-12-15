@@ -122,8 +122,12 @@
   .lline .who.mic { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
   .lline .who.system { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
   .lline .t { font: 10px ui-monospace, "SF Mono", monospace; color: var(--muted); flex: none; }
-  .lline .txt { flex: 1; min-width: 0; line-height: 1.45; }
+  .lline .body { flex: 1; min-width: 0; }
+  .lline .txt { line-height: 1.45; }
   .lline.partial .txt { color: var(--muted); font-style: italic; }
+  .lline .tr { font-size: 12px; line-height: 1.45; color: var(--accent); margin-top: 2px; }
+  .lline .tr:empty { display: none; }
+  .lline .tr.pending, .lline .tr.stale { opacity: .55; }
   .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); margin-right: 6px; animation: blink 1.2s infinite; }
   @keyframes blink { 50% { opacity: .25; } }
   .live-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
@@ -248,6 +252,20 @@
           {% for code, name in languages %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
         </select>
       </div>
+      <div class="row">
+        <span class="label">Çeviri<span class="hint">Her paragrafın altında seçilen dile çevirisi görünür</span></span>
+        <select id="liveTranslate">
+          <option value="">Kapalı</option>
+          {% for code, name in languages %}{% if code and '+' not in code %}<option value="{{ code }}">{{ name }}</option>{% endif %}{% endfor %}
+        </select>
+      </div>
+      <div class="row" id="liveTranslateProviderRow">
+        <span class="label">Çeviriyi yapan<span class="hint" id="liveTranslateHint"></span></span>
+        <div class="segmented" id="liveTranslateProvider">
+          <button data-value="openai">OpenAI</button>
+          <button data-value="anthropic">Claude</button>
+        </div>
+      </div>
     </div>
     <div class="note" style="margin:8px 4px 0">Görüşmeyi yazıya dökmeden önce katılımcıları bilgilendirin.
       Canlı metin anlık takip içindir; kesin metin için bitince "Doğru metni çıkar"ı kullanın.
@@ -358,7 +376,8 @@ let viewerFile = null;
 
 // --- Tercihler (bir sonraki açılışta hatırlanır) ---
 const prefs = Object.assign({ language: "", engine: null, crosscheck: true, polish: false, summary: false, textProvider: null,
-                              mode: "file", liveMic: true, liveSystem: true, liveLanguage: "tr+en" },
+                              mode: "file", liveMic: true, liveSystem: true, liveLanguage: "tr+en",
+                              liveTranslate: "", liveTranslateProvider: "openai" },
                             JSON.parse(localStorage.getItem("prefs") || "{}"));
 const savePrefs = () => localStorage.setItem("prefs", JSON.stringify(prefs));
 $("language").value = prefs.language;
@@ -734,10 +753,17 @@ function setMode(mode) {
 }
 document.querySelectorAll("#modeSwitch button").forEach(b => b.onclick = () => setMode(b.dataset.value));
 $("liveMic").checked = prefs.liveMic; $("liveSystem").checked = prefs.liveSystem; $("liveLanguage").value = prefs.liveLanguage;
-["liveMic", "liveSystem", "liveLanguage"].forEach(id => $(id).addEventListener("change", () => {
+$("liveTranslate").value = prefs.liveTranslate;
+["liveMic", "liveSystem", "liveLanguage", "liveTranslate"].forEach(id => $(id).addEventListener("change", () => {
   prefs.liveMic = $("liveMic").checked; prefs.liveSystem = $("liveSystem").checked;
-  prefs.liveLanguage = $("liveLanguage").value; savePrefs(); renderLiveControls();
+  prefs.liveLanguage = $("liveLanguage").value; prefs.liveTranslate = $("liveTranslate").value; savePrefs();
+  renderLiveControls();
+  if (id === "liveTranslate" && prefs.liveTranslate && current.keys && !current.keys[prefs.liveTranslateProvider]) openSettings(prefs.liveTranslateProvider);
 }));
+document.querySelectorAll("#liveTranslateProvider button").forEach(b => b.onclick = () => {
+  prefs.liveTranslateProvider = b.dataset.value; savePrefs(); renderLiveControls();
+  if (current.keys && !current.keys[prefs.liveTranslateProvider]) openSettings(prefs.liveTranslateProvider);
+});
 
 function liveStatus(text, cls = "", privacy = null) {
   $("liveStatus").style.display = text ? "flex" : "none";
@@ -752,7 +778,15 @@ function renderLiveControls() {
   $("liveStart").style.display = active ? "none" : "";
   $("liveStop").style.display = active && live.status !== "stopping" ? "" : "none";
   $("liveStart").disabled = !$("liveMic").checked && !$("liveSystem").checked;
-  for (const id of ["liveMic", "liveSystem", "liveLanguage"]) $(id).disabled = active;
+  for (const id of ["liveMic", "liveSystem", "liveLanguage", "liveTranslate"]) $(id).disabled = active;
+  document.querySelectorAll("#liveTranslateProvider button").forEach(b => {
+    b.classList.toggle("on", b.dataset.value === prefs.liveTranslateProvider); b.disabled = active;
+  });
+  $("liveTranslateProviderRow").style.display = prefs.liveTranslate ? "" : "none";
+  const keys = current.keys || {};
+  $("liveTranslateHint").textContent = keys[prefs.liveTranslateProvider]
+    ? (prefs.liveTranslateProvider === "openai" ? "GPT-6.2 Sol" : "Claude Opus 5.5")
+    : `${prefs.liveTranslateProvider === "openai" ? "OpenAI" : "Claude"} anahtarı gerekli`;
   $("liveActions").style.display = live.status === "stopped" ? "flex" : "none";
   $("liveAccurate").disabled = !live.recording;
 }
@@ -772,7 +806,7 @@ function renderLiveLines(paras) {
     let el = existing.get(p.id);
     if (!el) {
       el = document.createElement("div"); el.dataset.id = p.id;
-      el.innerHTML = `<span class="who ${p.source}"></span><span class="t"></span><span class="txt"></span>`;
+      el.innerHTML = `<span class="who ${p.source}"></span><span class="t"></span><div class="body"><div class="txt"></div><div class="tr"></div></div>`;
       el.querySelector(".who").textContent = p.label;
       el.querySelector(".t").textContent = fmtT(p.start);
     }
@@ -780,6 +814,11 @@ function renderLiveLines(paras) {
     el.className = "lline" + (p.final ? "" : " partial");
     const txt = el.querySelector(".txt");
     if (txt.textContent !== p.text) txt.textContent = p.text;
+    const tr = el.querySelector(".tr");
+    const pending = live.translateTo && p.final && !p.translated;
+    const trText = p.translation || (pending ? "çevriliyor…" : "");
+    if (tr.textContent !== trText) tr.textContent = trText;
+    tr.className = "tr" + (pending ? " pending" : "") + (p.translation_stale ? " stale" : "");
     const expectedNext = previous ? previous.nextSibling : box.firstChild;
     if (expectedNext !== el) box.insertBefore(el, expectedNext);
     previous = el;
@@ -792,7 +831,7 @@ async function pollLive() {
   clearTimeout(live.timer);
   try {
     const s = await fetch("/api/live/state", { cache: "no-store" }).then(r => r.json());
-    live.status = s.status; live.recording = s.recording; live.folder = s.folder;
+    live.status = s.status; live.recording = s.recording; live.folder = s.folder; live.translateTo = s.translate_to;
     if (s.version !== live.version || s.id !== live.id) {
       live.id = s.id; live.version = s.version;
       live.paras = s.lines || [];
@@ -808,6 +847,7 @@ async function pollLive() {
       liveStatus(s.recording ? "Bitti. Kayıt ve canlı metin kaydedildi." : "Bitti.", "done");
     }
     if (s.error) liveStatus(s.error, "error", s.permission);
+    else if (s.notice) liveStatus(s.notice, "error");
     renderLiveControls();
   } catch { liveStatus("Arka plana ulaşılamıyor.", "error"); }
   const active = ["starting", "live", "stopping"].includes(live.status);
@@ -818,7 +858,8 @@ $("liveStart").onclick = async () => {
   const sources = [$("liveMic").checked && "mic", $("liveSystem").checked && "system"].filter(Boolean);
   liveStatus("Başlatılıyor… (ilk seferde macOS izin isteyebilir)");
   try {
-    await api("/api/live/start", { sources, language: prefs.liveLanguage });
+    await api("/api/live/start", { sources, language: prefs.liveLanguage,
+                                   translate_to: prefs.liveTranslate, translate_provider: prefs.liveTranslateProvider });
     live.version = -1; $("liveBox").innerHTML = "";
   } catch (e) {
     liveStatus(e.message, "error");
@@ -828,7 +869,7 @@ $("liveStart").onclick = async () => {
 };
 $("liveStop").onclick = async () => { await api("/api/live/stop"); pollLive(); };
 $("liveCopy").onclick = async () => {
-  const text = live.paras.map(p => `${p.label}: ${p.text}`).join("\n");
+  const text = live.paras.map(p => `${p.label}: ${p.text}` + (p.translation ? `\n   ↳ ${p.translation}` : "")).join("\n");
   await navigator.clipboard.writeText(text);
   $("liveCopy").textContent = "Kopyalandı ✓"; setTimeout(() => $("liveCopy").textContent = "Metni kopyala", 1400);
 };

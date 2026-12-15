@@ -13,6 +13,7 @@ import os
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from array import array
 from datetime import datetime
 
@@ -205,8 +206,18 @@ def core_error_message(exc):
 class LiveSession:
     """Bir canlı dinleme oturumu: kaynaklar, anlık satırlar, kayıt dosyaları."""
 
-    def __init__(self, client, base_folder, sources, language, glossary, commands=None):
+    def __init__(self, client, base_folder, sources, language, glossary, commands=None,
+                 translate_to=None, translator=None):
         self.client = client
+        # Canlı çeviri: translate_to = hedef dil kodu, translator = (sağlayıcı, istemci)
+        self.translate_to = translate_to or None
+        self.translator = translator
+        self.glossary = list(glossary or [])
+        self.translations = {}    # paragraf kimliği -> {"source": çevrilen metin, "text": çeviri}
+        self.notice = None        # çeviri hatası gibi işi durdurmayan uyarılar
+        self.translate_stop = threading.Event()
+        self.in_flight = set()    # şu an çevrilmekte olan paragraflar
+        self.executor = ThreadPoolExecutor(max_workers=4) if self.translate_to else None
         self.id = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         self.folder = os.path.join(base_folder, self.id)
         os.makedirs(self.folder, exist_ok=True)
@@ -236,6 +247,8 @@ class LiveSession:
     def start(self):
         for worker in self.workers.values():
             worker.start()
+        if self.translate_to and self.translator:
+            threading.Thread(target=self.translate_loop, daemon=True).start()
         threading.Timer(1.5, self._mark_live).start()
 
     def _mark_live(self):
@@ -256,6 +269,10 @@ class LiveSession:
         for worker in self.workers.values():
             worker.close()
         self.ended = self.elapsed()
+        self.translate_stop.set()
+        if self.executor:
+            self.translate_pending(wait=0)            # kalan paragrafları da kuyruğa al
+            self.executor.shutdown(wait=True)          # ve bitmelerini bekle
         self.save_transcript()
         self.recording = self.build_recording()
         with self.lock:
@@ -284,6 +301,7 @@ class LiveSession:
             line = self._line(source, item_id, start)
             if not line["final"]:
                 line["text"] += delta
+                line["updated"] = time.monotonic()
                 self.version += 1
                 line["v"] = self.version
 
@@ -293,6 +311,7 @@ class LiveSession:
             line["text"] = (text or line["text"]).strip()
             line["final"] = True
             line["failed"] = failed
+            line["updated"] = time.monotonic()
             self.version += 1
             line["v"] = self.version
 
@@ -327,11 +346,59 @@ class LiveSession:
                 last["final"] = last["final"] and l["final"]
                 last["v"] = max(last["v"], l.get("v", 0))
                 last["last_start"] = l["start"]
+                last["updated"] = max(last["updated"], l.get("updated", 0))
             else:
                 paras.append({"id": l["id"], "source": l["source"], "label": l["label"], "start": l["start"],
                               "last_start": l["start"], "text": l["text"].strip(), "final": l["final"],
-                              "v": l.get("v", 0)})
+                              "v": l.get("v", 0), "updated": l.get("updated", 0)})
+        for p in paras:
+            tr = self.translations.get(p["id"])
+            p["translation"] = tr["text"] if tr else None
+            p["translation_stale"] = bool(tr) and tr["source"] != p["text"]
+            p["translated"] = bool(tr)
         return paras
+
+    # --- canlı çeviri ---
+    def translate_loop(self):
+        while not self.translate_stop.wait(0.4):
+            self.translate_pending(wait=1.0)
+
+    def translate_pending(self, wait):
+        """Tamamlanmış ve en az `wait` saniyedir değişmemiş, çevirisi güncel olmayan paragrafları
+        paralel olarak çeviriye gönderir (aynı anda en fazla 4)."""
+        now = time.monotonic()
+        with self.lock:
+            paras = self.paragraphs()
+            for i, p in enumerate(paras):
+                done = self.translations.get(p["id"])
+                if (not p["final"] or p["id"] in self.in_flight or (done and done["source"] == p["text"])
+                        or now - p["updated"] < wait):
+                    continue
+                context = " ".join(q["text"] for q in paras[max(0, i - 2):i])
+                self.in_flight.add(p["id"])
+                try:
+                    self.executor.submit(self._translate_one, p["id"], p["text"], context)
+                except RuntimeError:   # oturum kapanıyor
+                    self.in_flight.discard(p["id"])
+
+    def _translate_one(self, pid, text, context):
+        provider, client = self.translator
+        try:
+            result = core.translate_text(provider, client, text, self.translate_to, context, self.glossary)
+        except Exception as exc:
+            with self.lock:
+                self.in_flight.discard(pid)
+                self.notice = f"Çeviri yapılamadı: {exc}"
+                self.version += 1
+            return
+        with self.lock:
+            self.in_flight.discard(pid)
+            current = self.translations.get(pid)
+            # Daha yeni (uzamış) bir paragrafın çevirisini eskisiyle ezme
+            if not current or len(text) >= len(current["source"]):
+                self.translations[pid] = {"source": text, "text": result}
+            self.notice = None
+            self.version += 1
 
     def snapshot(self):
         with self.lock:
@@ -339,6 +406,7 @@ class LiveSession:
             minutes = sum(w.sent_seconds for w in self.workers.values()) / 60
             return {
                 "id": self.id, "status": self.status, "error": self.error, "permission": self.permission,
+                "notice": self.notice, "translate_to": self.translate_to,
                 "version": self.version, "elapsed": round(self.elapsed()),
                 "sources": list(self.workers), "ready": sorted(self.ready),
                 "cost": round(minutes * LIVE_PRICE_PER_MINUTE, 3),
@@ -354,6 +422,8 @@ class LiveSession:
             for l in lines:
                 t = int(l["start"])
                 f.write(f"[{t // 3600:02d}:{t % 3600 // 60:02d}:{t % 60:02d}] {l['label']}: {l['text']}\n")
+                if l.get("translation"):
+                    f.write(f"           ↳ [{self.translate_to.upper()}] {l['translation']}\n")
         with open(os.path.join(self.folder, "canli-segmentler.json"), "w", encoding="utf-8") as f:
             json.dump(lines, f, ensure_ascii=False, indent=1)
 

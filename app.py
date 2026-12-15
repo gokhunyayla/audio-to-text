@@ -554,10 +554,26 @@ def api_live_start():
     language = data.get("language", "")
     if language not in {code for code, _ in LANGUAGES}:
         return jsonify(error="Geçersiz dil."), 400
+    translate_to = data.get("translate_to") or None
+    translator = None
+    if translate_to:
+        if translate_to not in core.LANGUAGE_NAMES:
+            return jsonify(error="Geçersiz çeviri dili."), 400
+        provider = data.get("translate_provider", "openai")
+        if provider not in core.TEXT_PROVIDERS:
+            return jsonify(error="Geçersiz çeviri servisi."), 400
+        if not get_key(provider):
+            label = "Claude" if provider == "anthropic" else "OpenAI"
+            return jsonify(error=f"Çeviri için {label} anahtarı gerekli. Ayarlar'dan ekleyin.", need_key=provider), 400
+        import anthropic
+        import openai
+        translator = (provider, openai.OpenAI(api_key=get_key("openai")) if provider == "openai"
+                      else anthropic.Anthropic(api_key=get_key("anthropic")))
     import openai
     try:
         live_session = live.LiveSession(openai.OpenAI(api_key=get_key("openai")), LIVE_DIR, sources,
-                                        language, load_settings().get("glossary", []))
+                                        language, load_settings().get("glossary", []),
+                                        translate_to=translate_to, translator=translator)
     except RuntimeError as exc:
         return jsonify(error=str(exc)), 400
     live_session.start()
