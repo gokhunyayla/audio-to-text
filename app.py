@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 from flask import Flask, abort, jsonify, render_template, request, send_from_directory
 
 import core
+import live
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WORKSPACE = os.path.join(BASE_DIR, "workspace")
@@ -23,6 +24,7 @@ INPUT_DIR = os.path.join(WORKSPACE, "girdi")
 RESULTS_DIR = os.path.join(WORKSPACE, "sonuclar")
 ENV_PATH = os.path.join(BASE_DIR, ".env")
 SETTINGS_PATH = os.path.join(BASE_DIR, "ayarlar.json")
+LIVE_DIR = os.path.join(WORKSPACE, "canli")
 HOST, PORT = "127.0.0.1", 5050
 
 LANGUAGES = [
@@ -530,6 +532,72 @@ def api_settings_set():
         other["local_model"] = data["local_model"]
     if other:
         save_settings(other)
+    return jsonify(ok=True)
+
+
+# --- Canlı mod ----------------------------------------------------------------
+
+live_session = None
+
+
+@app.post("/api/live/start")
+def api_live_start():
+    global live_session
+    data = request.get_json(silent=True) or {}
+    if live_session and live_session.status in ("starting", "live", "stopping"):
+        return jsonify(error="Canlı dinleme zaten açık."), 409
+    if not get_key("openai"):
+        return jsonify(error="Canlı mod için OpenAI anahtarı gerekli. Ayarlar'dan ekleyin.", need_key="openai"), 400
+    sources = [s for s in data.get("sources", []) if s in live.SOURCES]
+    if not sources:
+        return jsonify(error="En az bir ses kaynağı seçin."), 400
+    language = data.get("language", "")
+    if language not in {code for code, _ in LANGUAGES}:
+        return jsonify(error="Geçersiz dil."), 400
+    import openai
+    try:
+        live_session = live.LiveSession(openai.OpenAI(api_key=get_key("openai")), LIVE_DIR, sources,
+                                        language, load_settings().get("glossary", []))
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 400
+    live_session.start()
+    return jsonify(ok=True, id=live_session.id)
+
+
+@app.post("/api/live/stop")
+def api_live_stop():
+    if live_session:
+        threading.Thread(target=live_session.stop, daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.get("/api/live/state")
+def api_live_state():
+    if not live_session:
+        return jsonify(status="idle", lines=[], version=0)
+    snap = live_session.snapshot()
+    snap["folder"] = os.path.relpath(live_session.folder, WORKSPACE)
+    if snap["recording"]:
+        snap["recording"] = os.path.relpath(snap["recording"], WORKSPACE)
+    return jsonify(snap)
+
+
+@app.post("/api/live/use-recording")
+def api_live_use_recording():
+    """Canlı oturumun kaydını, doğru metin için dosya akışına girdi olarak verir."""
+    if not live_session or not live_session.recording or not os.path.exists(live_session.recording):
+        return jsonify(error="Kullanılabilir kayıt yok."), 404
+    src = live_session.recording
+    error = set_input(os.path.basename(src), lambda dst: shutil.copyfile(src, dst))
+    return (jsonify(error=error), 400) if error else jsonify(ok=True)
+
+
+@app.post("/api/open-privacy")
+def api_open_privacy():
+    pane = "Privacy_Microphone" if (request.get_json(silent=True) or {}).get("source") == "mic" \
+        else "Privacy_ScreenCapture"
+    if platform.system() == "Darwin":
+        subprocess.Popen(["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"])
     return jsonify(ok=True)
 
 

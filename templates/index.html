@@ -112,6 +112,21 @@
   .viewer { flex: 1; white-space: pre-wrap; word-wrap: break-word; margin: 0; padding: 12px 14px; overflow: auto;
             font: 13px/1.6 -apple-system, BlinkMacSystemFont, sans-serif; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .note { font-size: 11px; color: var(--muted); margin-top: 10px; }
+  .mode-switch { display: flex; justify-content: center; margin-bottom: 12px; }
+  .mode-switch .segmented { width: 100%; }
+  .mode-switch .segmented button { flex: 1; height: 26px; }
+  .btn.stop { background: var(--danger); color: #fff; }
+  .live-box { height: 300px; overflow: auto; padding: 4px 0; }
+  .lline { display: flex; gap: 8px; padding: 5px 12px; align-items: baseline; }
+  .lline .who { font-size: 10px; font-weight: 600; padding: 1px 7px; border-radius: 8px; flex: none; }
+  .lline .who.mic { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .lline .who.system { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .lline .t { font: 10px ui-monospace, "SF Mono", monospace; color: var(--muted); flex: none; }
+  .lline .txt { flex: 1; min-width: 0; line-height: 1.45; }
+  .lline.partial .txt { color: var(--muted); font-style: italic; }
+  .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); margin-right: 6px; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .live-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   textarea { width: 100%; min-height: 84px; resize: vertical; font: 12px/1.5 inherit; color: var(--text); background: var(--field);
              border: 1px solid transparent; border-radius: 7px; padding: 7px 9px; margin-top: 8px; outline: none; }
   textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -140,6 +155,11 @@
 <main>
   <div class="topbar" id="topbar"><h1>Audio to Text</h1></div>
 
+  <div class="mode-switch"><div class="segmented" id="modeSwitch">
+    <button data-value="file">Dosyadan</button><button data-value="live">Canlı</button>
+  </div></div>
+
+  <div id="fileMode">
   <div class="panel drop" id="drop">
     <div class="file-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
     <div class="file-meta">
@@ -210,6 +230,42 @@
     </button>
   </div>
   <div class="panel" id="runs"><div class="empty">Henüz sonuç yok.</div></div>
+  </div>
+
+  <div id="liveMode" style="display:none">
+    <div class="panel">
+      <div class="row">
+        <span class="label">Mikrofon<span class="hint">Sizin sesiniz · "Ben" olarak yazılır</span></span>
+        <label class="switch"><input type="checkbox" id="liveMic"><span></span></label>
+      </div>
+      <div class="row">
+        <span class="label">Bilgisayar sesi<span class="hint">Görüşmedeki karşı taraf, video vb. · "Karşı taraf"</span></span>
+        <label class="switch"><input type="checkbox" id="liveSystem"><span></span></label>
+      </div>
+      <div class="row">
+        <span>Konuşma dili</span>
+        <select id="liveLanguage">
+          {% for code, name in languages %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="note" style="margin:8px 4px 0">Görüşmeyi yazıya dökmeden önce katılımcıları bilgilendirin.
+      Canlı metin anlık takip içindir; kesin metin için bitince "Doğru metni çıkar"ı kullanın.
+      Ücret: kaynak başına dakikası ≈ $0.017 (sessiz anlar gönderilmez).</div>
+    <div class="run-area">
+      <div class="status-line" id="liveStatus" style="display:none"><span id="liveStatusText"></span>
+        <button class="btn" id="livePrivacy" style="height:24px;padding:0 10px;font-size:12px;white-space:nowrap;flex:none;display:none">Sistem Ayarları'nı aç</button></div>
+      <button class="btn primary block" id="liveStart">Canlı dinlemeyi başlat</button>
+      <button class="btn stop block" id="liveStop" style="display:none">Durdur</button>
+    </div>
+    <div class="section-label"><span id="liveTitle">Canlı metin</span><span id="liveMeta" style="text-transform:none;letter-spacing:0;font-weight:500"></span></div>
+    <div class="panel live-box" id="liveBox"><div class="empty">Başlatınca konuşmalar burada anlık görünecek.</div></div>
+    <div class="live-actions" id="liveActions" style="display:none">
+      <button class="btn primary" id="liveAccurate">Doğru metni çıkar</button>
+      <button class="btn" id="liveCopy">Metni kopyala</button>
+      <button class="btn" id="liveReveal">Klasörü göster</button>
+    </div>
+  </div>
 </main>
 
 <!-- Ayarlar -->
@@ -301,7 +357,8 @@ let lastRunsSignature = null;
 let viewerFile = null;
 
 // --- Tercihler (bir sonraki açılışta hatırlanır) ---
-const prefs = Object.assign({ language: "", engine: null, crosscheck: true, polish: false, summary: false, textProvider: null },
+const prefs = Object.assign({ language: "", engine: null, crosscheck: true, polish: false, summary: false, textProvider: null,
+                              mode: "file", liveMic: true, liveSystem: true, liveLanguage: "tr+en" },
                             JSON.parse(localStorage.getItem("prefs") || "{}"));
 const savePrefs = () => localStorage.setItem("prefs", JSON.stringify(prefs));
 $("language").value = prefs.language;
@@ -663,10 +720,133 @@ function fitWindow() {
 }
 window.addEventListener("pywebviewready", fitWindow);
 
+// --- Canlı mod ---
+let live = { status: "idle", version: -1, paras: [], timer: null };
+const fmtT = t => { t = Math.floor(t); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+
+function setMode(mode) {
+  prefs.mode = mode; savePrefs();
+  document.querySelectorAll("#modeSwitch button").forEach(b => b.classList.toggle("on", b.dataset.value === mode));
+  $("fileMode").style.display = mode === "file" ? "" : "none";
+  $("liveMode").style.display = mode === "live" ? "" : "none";
+  if (mode === "live") pollLive();
+  requestAnimationFrame(fitWindow);
+}
+document.querySelectorAll("#modeSwitch button").forEach(b => b.onclick = () => setMode(b.dataset.value));
+$("liveMic").checked = prefs.liveMic; $("liveSystem").checked = prefs.liveSystem; $("liveLanguage").value = prefs.liveLanguage;
+["liveMic", "liveSystem", "liveLanguage"].forEach(id => $(id).addEventListener("change", () => {
+  prefs.liveMic = $("liveMic").checked; prefs.liveSystem = $("liveSystem").checked;
+  prefs.liveLanguage = $("liveLanguage").value; savePrefs(); renderLiveControls();
+}));
+
+function liveStatus(text, cls = "", privacy = null) {
+  $("liveStatus").style.display = text ? "flex" : "none";
+  $("liveStatusText").innerHTML = text;
+  $("liveStatus").className = "status-line " + cls;
+  $("livePrivacy").style.display = privacy ? "" : "none";
+  $("livePrivacy").onclick = () => api("/api/open-privacy", { source: privacy });
+}
+
+function renderLiveControls() {
+  const active = ["starting", "live", "stopping"].includes(live.status);
+  $("liveStart").style.display = active ? "none" : "";
+  $("liveStop").style.display = active && live.status !== "stopping" ? "" : "none";
+  $("liveStart").disabled = !$("liveMic").checked && !$("liveSystem").checked;
+  for (const id of ["liveMic", "liveSystem", "liveLanguage"]) $(id).disabled = active;
+  $("liveActions").style.display = live.status === "stopped" ? "flex" : "none";
+  $("liveAccurate").disabled = !live.recording;
+}
+
+// Sunucu her seferinde paragrafların tamamını gönderir; burada yalnızca değişenler güncellenir
+function renderLiveLines(paras) {
+  const box = $("liveBox");
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  if (!paras.length) {
+    if (!box.querySelector(".empty")) box.innerHTML = '<div class="empty">Başlatınca konuşmalar burada anlık görünecek.</div>';
+    return;
+  }
+  box.querySelector(".empty")?.remove();
+  const existing = new Map([...box.children].map(el => [el.dataset.id, el]));
+  let previous = null;
+  for (const p of paras) {
+    let el = existing.get(p.id);
+    if (!el) {
+      el = document.createElement("div"); el.dataset.id = p.id;
+      el.innerHTML = `<span class="who ${p.source}"></span><span class="t"></span><span class="txt"></span>`;
+      el.querySelector(".who").textContent = p.label;
+      el.querySelector(".t").textContent = fmtT(p.start);
+    }
+    existing.delete(p.id);
+    el.className = "lline" + (p.final ? "" : " partial");
+    const txt = el.querySelector(".txt");
+    if (txt.textContent !== p.text) txt.textContent = p.text;
+    const expectedNext = previous ? previous.nextSibling : box.firstChild;
+    if (expectedNext !== el) box.insertBefore(el, expectedNext);
+    previous = el;
+  }
+  existing.forEach(el => el.remove());   // bölünen/birleşen eski paragraflar
+  if (nearBottom) box.scrollTop = box.scrollHeight;
+}
+
+async function pollLive() {
+  clearTimeout(live.timer);
+  try {
+    const s = await fetch("/api/live/state", { cache: "no-store" }).then(r => r.json());
+    live.status = s.status; live.recording = s.recording; live.folder = s.folder;
+    if (s.version !== live.version || s.id !== live.id) {
+      live.id = s.id; live.version = s.version;
+      live.paras = s.lines || [];
+      renderLiveLines(live.paras);
+    }
+    if (s.status === "live" || s.status === "starting") {
+      const mins = Math.floor((s.elapsed || 0) / 60), secs = (s.elapsed || 0) % 60;
+      liveStatus(`<span class="live-dot"></span>${s.status === "starting" ? "Başlatılıyor…" : "Dinleniyor"} · ${mins}:${String(secs).padStart(2, "0")}`);
+      $("liveMeta").textContent = `≈ $${(s.cost || 0).toFixed(3)}`;
+    } else if (s.status === "stopping") {
+      liveStatus("Durduruluyor, son cümleler bekleniyor…");
+    } else if (s.status === "stopped") {
+      liveStatus(s.recording ? "Bitti. Kayıt ve canlı metin kaydedildi." : "Bitti.", "done");
+    }
+    if (s.error) liveStatus(s.error, "error", s.permission);
+    renderLiveControls();
+  } catch { liveStatus("Arka plana ulaşılamıyor.", "error"); }
+  const active = ["starting", "live", "stopping"].includes(live.status);
+  if (prefs.mode === "live" || active) live.timer = setTimeout(pollLive, active ? 400 : 1500);
+}
+
+$("liveStart").onclick = async () => {
+  const sources = [$("liveMic").checked && "mic", $("liveSystem").checked && "system"].filter(Boolean);
+  liveStatus("Başlatılıyor… (ilk seferde macOS izin isteyebilir)");
+  try {
+    await api("/api/live/start", { sources, language: prefs.liveLanguage });
+    live.version = -1; $("liveBox").innerHTML = "";
+  } catch (e) {
+    liveStatus(e.message, "error");
+    if (e.data && e.data.need_key) openSettings(e.data.need_key);
+  }
+  pollLive();
+};
+$("liveStop").onclick = async () => { await api("/api/live/stop"); pollLive(); };
+$("liveCopy").onclick = async () => {
+  const text = live.paras.map(p => `${p.label}: ${p.text}`).join("\n");
+  await navigator.clipboard.writeText(text);
+  $("liveCopy").textContent = "Kopyalandı ✓"; setTimeout(() => $("liveCopy").textContent = "Metni kopyala", 1400);
+};
+$("liveReveal").onclick = () => api("/api/reveal", { path: live.folder });
+$("liveAccurate").onclick = async () => {
+  try {
+    await api("/api/live/use-recording");
+    setMode("file");
+    await refresh();
+    setStatus("Görüşme kaydı hazır. Seçenekleri kontrol edip Başlat'a basın.", "done");
+  } catch (e) { liveStatus(e.message, "error"); }
+};
+
 async function refresh() {
   try { render(await fetch("/api/state", { cache: "no-store" }).then(r => r.json())); }
   catch { setStatus("Arka plana ulaşılamıyor.", "error"); }
 }
+setMode(prefs.mode);
 refresh();
 setInterval(refresh, 1000);
 </script>

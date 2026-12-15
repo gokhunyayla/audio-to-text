@@ -26,9 +26,10 @@ if [ -z "${PYTHON:-}" ]; then
   fi
   PYTHON="$REPO_DIR/.venv/bin/python"
 fi
-if ! "$PYTHON" -c "import flask, openai, anthropic, dotenv, webview" 2>/dev/null; then
-  echo "Hata: $PYTHON içinde gerekli paketler yok. Önce: $PYTHON -m pip install -r requirements.txt" >&2
-  exit 1
+if ! "$PYTHON" -c "import flask, openai, anthropic, dotenv, webview, websockets" 2>/dev/null; then
+  echo "Eksik Python paketleri kuruluyor…"
+  "$PYTHON" -m pip install -q -r "$REPO_DIR/requirements.txt" || {
+    echo "Hata: paketler kurulamadı. Elle deneyin: $PYTHON -m pip install -r requirements.txt" >&2; exit 1; }
 fi
 
 # ffmpeg'in bulunduğu klasörü PATH'e ekle (uygulamalar kabuk PATH'ini görmez)
@@ -45,6 +46,7 @@ cat > "$APP/Contents/MacOS/$EXEC_NAME" <<LAUNCHER
 #!/bin/bash
 export PATH="$APP_PATH"
 export AUDIO_TO_TEXT_ICON="\$(cd "\$(dirname "\$0")/../Resources" && pwd)/AppIcon.icns"
+export AUDIO_TO_TEXT_HELPER="\$(cd "\$(dirname "\$0")/../Resources" && pwd)/audiocap"
 if [ ! -f "$REPO_DIR/desktop.py" ]; then
   osascript -e 'display alert "Audio to Text açılamadı" message "Proje klasörü bulunamadı: $REPO_DIR\n\nKlasörü taşıdıysanız macos/build_app.sh betiğini yeniden çalıştırın." as critical'
   exit 1
@@ -54,6 +56,12 @@ echo "--- \$(date) başlatılıyor" >> "$LOG_FILE"
 exec "$PYTHON" desktop.py >> "$LOG_FILE" 2>&1
 LAUNCHER
 chmod +x "$APP/Contents/MacOS/$EXEC_NAME"
+
+# Canlı mod için ses yakalayıcı (mikrofon + bilgisayar sesi)
+echo "Ses yakalayıcı derleniyor…"
+mkdir -p "$REPO_DIR/bin"
+xcrun swiftc -O -swift-version 5 -suppress-warnings -o "$REPO_DIR/bin/audiocap" "$REPO_DIR/macos/audiocap.swift"
+cp "$REPO_DIR/bin/audiocap" "$APP/Contents/Resources/audiocap"
 
 # İkon
 "$PYTHON" "$REPO_DIR/macos/make_icon.py" "$WORK/icon.png"
@@ -81,6 +89,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Canlı modda sizin konuşmanızı anlık yazıya dökmek için mikrofon kullanılır.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Canlı modda görüşmedeki karşı tarafın sesini yazıya dökmek için bilgisayarın ses çıkışı dinlenir.</string>
 </dict>
 </plist>
 PLIST

@@ -143,6 +143,19 @@ Kararlar, rakamlar, tarihler ve isimler gibi kritik yerleri İncele ekranından 
 3. **Başlat**'a basın. Daha önceki sonuçlar varsa **korunsun mu, silinsin mi** diye sorulur.
 4. **Sonuçlar** bölümünde **İncele** ile şüpheli yerleri kontrol edin; Özet / Düzenlenmiş metin / Transkript'i açıp kopyalayabilir ya da **Kaydet…** ile kaydedebilirsiniz.
 
+### Canlı mod (görüşme sırasında anlık yazıya dökme)
+
+Üstteki **Canlı** sekmesi, bir görüşme ya da toplantı sürerken konuşmaları anında yazıya döker:
+
+- **Mikrofon** sizin sesinizi "Ben", **Bilgisayar sesi** görüşmedeki karşı tarafı (Zoom, Teams, video…) "Karşı taraf" olarak yazar; iki kaynak ayrı dinlendiği için kimin konuştuğu kendiliğinden ayrılır.
+- OpenAI `gpt-live-transcribe` kullanılır (OpenAI anahtarı gerekir). Ücret kaynak başına dakikası ≈ $0.017; sessiz anlar gönderilmez.
+- Dil ve **İsimler ve terimler** listesi canlı modda da kullanılır.
+- İlk kullanımda macOS **Mikrofon** ve **Ekran ve Sistem Sesi Kaydı** izinlerini ister. Reddedilirse uygulama Sistem Ayarları'nı açan bir düğme gösterir.
+- Görüşme bitince **Doğru metni çıkar**: kayıt dosya akışına aktarılır; çift kontrol ve İncele ekranıyla kesin metni çıkarırsınız. Canlı metin anlık takip içindir.
+- Canlı oturumlar `workspace/canli/<tarih>/` altında saklanır (canlı metin + kayıt).
+
+> Görüşmeleri kaydetmeden ve yazıya dökmeden önce katılımcıları bilgilendirin.
+
 ### API anahtarları
 
 - **Seçenekler** başlığının yanındaki **⚙︎ Ayarlar**'dan eklenir. Bir kez girilir, tekrar sorulmaz.
